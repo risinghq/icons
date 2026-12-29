@@ -76,6 +76,7 @@ export const recipes: Record<number, string[]> = {
   5: ["pond"],
   7: marks,
   8: ["bird"],
+  13: ["wallet", "crew", "chatter", "approved", "shelter", "typing", "duet", "dialogue", "credit"],
   16: ["stride"],
 };
 
