@@ -67,3 +67,19 @@ test("invalid recipe values identify the drawing and property", () => {
     renderIcon("sky", () => fill(dot, glow([0, 0], 1, [0.9, "red"], [0.2, "blue"])), 32),
   ).toThrow(/sky.*gradient stop/);
 });
+
+test("a shared mask covers negative coordinates at different scales", () => {
+  const ring = cutout(fill(ellipse(-300, 0, 80), "red"), ellipse(-300, 0, 30));
+  const pair = icon(() =>
+    group(
+      move(ring, { pivot: [0, 0], scale: 0.2, x: 80, y: 50 }),
+      move(ring, { pivot: [0, 0], scale: 0.25, x: 145, y: 50 }),
+    ),
+  );
+  const pixel = sample(renderIcon("rings", pair, 100));
+  for (const x of [20, 70]) {
+    expect(pixel(x, 50)[3]).toBe(0);
+    expect(pixel(x - 12, 50)[3]).toBe(255);
+    expect(pixel(x + 12, 50)[3]).toBe(255);
+  }
+});

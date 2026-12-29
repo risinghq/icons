@@ -8,18 +8,26 @@ export async function writeProofs(folder: string) {
   const backgrounds: Record<number, string> = {
     2: "#041e04",
     4: "#000000",
+    7: "#101010",
     5: "#123907",
     16: "#242424",
   };
   const strips: Buffer[] = [];
-  for await (const { source, sheet } of crops(folder, Object.keys(recipes).map(Number))) {
-    const name = recipes[sheet];
-    const drawing = (await loadIcon(name))(1024);
+  for await (const { source, sheet, recipe: name } of crops(
+    folder,
+    Object.keys(recipes).map(Number),
+  )) {
+    if (!name) continue;
+    const drawing = (await loadIcon(name))(1024, sheet === 7 ? "#dddddd" : undefined);
     const background = backgrounds[sheet] ?? "#bdbdbd";
     const { strip, error } = await compare(source, drawing, background);
     await Bun.write("out/atlas/" + name + ".png", strip);
     await Bun.write("out/atlas/" + name + ".svg", drawing);
-    entries.push({ id: name, group: "recipes", error: Number(error.toFixed(2)) });
+    entries.push({
+      id: name,
+      group: sheet === 7 ? "marks" : "recipes",
+      error: Number(error.toFixed(2)),
+    });
     console.log(name, error.toFixed(2));
     strips.push(strip);
   }

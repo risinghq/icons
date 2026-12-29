@@ -53,14 +53,15 @@
     }
 
     select.add(new Option("Hand drawn", "recipes"));
+    select.add(new Option("Sheet 7 · drawn marks", "marks"));
     select.add(new Option("New designs", "originals"));
     for (const group of new Set(entries.map((item) => item.group))) {
-      if (group === "recipes") continue;
+      if (group === "recipes" || group === "marks") continue;
       const count = entries.filter((item) => item.group === group).length;
       select.add(new Option("Sheet " + group + " · " + count + " traced", group));
     }
 
-    if (location.hash === "#originals") select.value = "originals";
+    if (["#originals", "#marks"].includes(location.hash)) select.value = location.hash.slice(1);
     select.onchange = choose;
     slider.oninput = blend;
     choose();

@@ -20,7 +20,14 @@ const grids: Grid[] = [
   [4, 300, 250, 265],
   [5, 300, 250, 265],
   [6, 130.5, 156, 83, 4, 2, 113, 108],
-  [7, 121, 96, 46, 5, 4, 89.3, 80, "mono"],
+  ...[
+    [96.5, 96.5, 96.5, 96.5, 96.5],
+    [176, 176, 180, 178.5, 177.5],
+    [256.5, 256.5, 256.5, 256.5, 256.5],
+    [336.5, 336.5, 336.5, 336, 336.5],
+  ].flatMap((row) =>
+    [121.5, 210, 296.5, 388.5, 478.5].map((x, i): Grid => [7, x, row[i], 46, 1, 1, 0, 0, "mono"]),
+  ),
   [8, 300, 250, 265],
   [9, 110.5, 163.5, 74, 5, 2, 94.8, 97],
   [10, 58, 62, 27.4, 15, 8, 34.5, 36.1],
@@ -40,13 +47,36 @@ const grids: Grid[] = [
   [17, 352, 352, 18, 1, 2, 0, 36, "mono"],
   [17, 33, 420, 28, 1, 1, 0, 0, "mark"],
 ];
-export const recipes: Record<number, string> = {
-  1: "star",
-  2: "stamp",
-  4: "bee",
-  5: "pond",
-  8: "bird",
-  16: "stride",
+const marks = [
+  "floret",
+  "prism",
+  "nova",
+  "compass",
+  "echo",
+  "trefoil",
+  "grove",
+  "loops",
+  "clover",
+  "junction",
+  "corona",
+  "honeycomb",
+  "eddy",
+  "beam",
+  "spindle",
+  "bolt",
+  "wreath",
+  "windmill",
+  "lattice",
+  "lotus",
+];
+export const recipes: Record<number, string[]> = {
+  1: ["star"],
+  2: ["stamp"],
+  4: ["bee"],
+  5: ["pond"],
+  7: marks,
+  8: ["bird"],
+  16: ["stride"],
 };
 
 export async function* crops(folder: string, selection?: number[]) {
@@ -81,7 +111,13 @@ export async function* crops(folder: string, selection?: number[]) {
 
       const number = (counts.get(sheet) ?? 0) + 1;
       counts.set(sheet, number);
-      yield { sheet, id: `${sheet}-${number}`, source, format };
+      yield {
+        sheet,
+        recipe: recipes[sheet]?.[number - 1],
+        id: `${sheet}-${number}`,
+        source,
+        format,
+      };
     }
   }
 }

@@ -72,17 +72,29 @@ function filter(id: string, { blur = 4, dy = 6, opacity = 0.28 }: NodeOf<"shadow
   </filter>`;
 }
 
+// A mask paints in the local coordinate system, which can place the viewport
+// anywhere relative to the origin. Bound it by undoing each parent transform.
+function localRadius(
+  radius: number,
+  { x = 0, y = 0, pivot: [cx, cy] = [50, 50], scale = 1 }: NodeOf<"move">["transform"],
+) {
+  const [sx, sy] = typeof scale === "number" ? [scale, scale] : scale;
+  const factor = Math.min(Math.abs(sx), Math.abs(sy));
+  if (!factor) return 0;
+  return Math.hypot(cx, cy) + (radius + Math.hypot(x + cx, y + cy)) / factor;
+}
+
 class Document {
   private ids = new Map<object, string>();
-  private definitions: string[] = [];
+  private definitions: (() => string)[] = [];
+  private masks = new Map<Drawing, number>();
 
   private define(key: object, build: (id: string) => string) {
-    let id = this.ids.get(key);
-    if (!id) {
-      id = "d" + this.ids.size;
-      this.ids.set(key, id);
-      this.definitions.push(build(id));
-    }
+    const previous = this.ids.get(key);
+    if (previous) return "url(#" + previous + ")";
+    const id = "d" + this.ids.size;
+    this.ids.set(key, id);
+    this.definitions.push(() => build(id));
     return "url(#" + id + ")";
   }
 
@@ -98,46 +110,46 @@ class Document {
     );
   }
 
-  private draw(node: Drawing): string {
+  private draw(node: Drawing, radius = Math.hypot(100, 100)): string {
     switch (node.kind) {
       case "paint":
         return this.painted(node);
       case "group":
-        return node.children.map((child) => this.draw(child)).join("");
+        return node.children.map((child) => this.draw(child, radius)).join("");
       case "move":
-        return `<g transform="${transform(node.transform)}">${this.draw(node.child)}</g>`;
+        return `<g transform="${transform(node.transform)}">${this.draw(node.child, localRadius(radius, node.transform))}</g>`;
       case "clip": {
         const ref = this.define(
           node.boundary,
           (id) => `<clipPath id="${id}">${geometry(node.boundary)}</clipPath>`,
         );
-        return `<g clip-path="${ref}">${this.draw(node.child)}</g>`;
+        return `<g clip-path="${ref}">${this.draw(node.child, radius)}</g>`;
       }
       case "cutout": {
+        this.masks.set(node, Math.max(radius, this.masks.get(node) ?? 0));
         const holes = node.holes.map((shape) => geometry(shape, 'fill="black"')).join("");
-        const ref = this.define(
-          node,
-          (id) =>
-            `<mask id="${id}"><rect x="-10%" y="-10%" width="120%" height="120%" fill="white"/>${holes}</mask>`,
-        );
-        return `<g mask="${ref}">${this.draw(node.child)}</g>`;
+        const ref = this.define(node, (id) => {
+          const r = this.masks.get(node)!;
+          return `<mask id="${id}"><rect x="${-r}" y="${-r}" width="${2 * r}" height="${2 * r}" fill="white"/>${holes}</mask>`;
+        });
+        return `<g mask="${ref}">${this.draw(node.child, radius)}</g>`;
       }
       case "shadow": {
         const ref = this.define(node.light, (id) => filter(id, node.light));
-        return `<g filter="${ref}">${this.draw(node.child)}</g>`;
+        return `<g filter="${ref}">${this.draw(node.child, radius)}</g>`;
       }
     }
   }
 
   render(drawing: Drawing, px: number) {
     const body = this.draw(drawing);
-    return svg("<defs>" + this.definitions.join("") + "</defs>" + body, px);
+    return svg("<defs>" + this.definitions.map((build) => build()).join("") + "</defs>" + body, px);
   }
 }
 
-export function renderIcon(name: string, recipe: Icon, px: number) {
+export function renderIcon(name: string, recipe: Icon, px: number, ink?: string) {
   try {
-    return new Document().render(recipe({ px }), px);
+    return new Document().render(recipe({ px, ink }), px);
   } catch (error) {
     throw new Error(`${name} at ${px}px: ${error}`, { cause: error });
   }

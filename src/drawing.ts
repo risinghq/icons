@@ -29,7 +29,7 @@ export type Drawing = Readonly<
   | { kind: "cutout"; child: Drawing; holes: readonly Shape[] }
   | { kind: "shadow"; child: Drawing; light: Light }
 >;
-export type Icon = (context: { readonly px: number }) => Drawing;
+export type Icon = (context: { readonly px: number; readonly ink?: string }) => Drawing;
 export const icon = (recipe: Icon) => recipe;
 
 export const path = (d: string): Shape => ({ kind: "path", d });
