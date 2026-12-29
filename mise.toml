@@ -1,0 +1,5 @@
+[tools]
+bun = "1.5.0"
+
+[tasks.check]
+run = "bun run check"
