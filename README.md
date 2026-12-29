@@ -8,6 +8,8 @@ bun install
 bun run render
 ```
 
+[Sign in to Icon studio](https://icons.rising.sh) or [deploy the service](docs/deploy.md).
+
 Run `bun run studio` and open `out/studio.html` for the offline
 [icon studio](docs/studio.md).
 

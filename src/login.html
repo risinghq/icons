@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Sign in · Icon studio</title>
+    <style>
+      /*styles*/
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="icons">
+        <img src="left-icon" alt="" />
+        <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true">
+          <defs>
+            <linearGradient id="iris" x2=".25" y2="1">
+              <stop stop-color="#a590ff" />
+              <stop offset="1" stop-color="#4830d2" />
+            </linearGradient>
+          </defs>
+          <rect x="2" y="2" width="60" height="60" rx="17" fill="url(#iris)" />
+          <path fill="white" d="M32 9Q34 30 55 32Q34 34 32 55Q30 34 9 32Q30 30 32 9" /></svg
+        ><img src="right-icon" alt="" />
+      </div>
+      <h1>Sign in to Icon studio</h1>
+      <form action="/login" method="post">
+        <label
+          >Username<input
+            name="username"
+            autocomplete="username"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            maxlength="64"
+        /></label>
+        <label
+          >Password<input
+            type="password"
+            name="password"
+            autocomplete="current-password"
+            required
+            maxlength="128"
+        /></label>
+        <p role="alert"><!--error--></p>
+        <button>Sign in</button>
+      </form>
+    </main>
+  </body>
+</html>
