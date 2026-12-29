@@ -1,21 +1,16 @@
-import { gradient, shadow, tile, type Icon } from "../../src/art";
+import { ellipse, fill, glow, group, icon, linear, path, shadow, tile } from "../../src/drawing";
 
-const bee = `
-  <path fill="url(#wing)" d="M40 36Q50 4 62 13Q68 18 48 36Z"/>
-  <ellipse cx="43" cy="58" rx="28" ry="26" fill="url(#honey)"/>
-  <path fill="url(#stripe)" d="M37 32C55 41 51 70 32 80Q55 91 64 55L66 47Q55 30 37 32Z"/>
-  <path fill="url(#wing)" d="M48 52L65 33C86 18 100 57 72 56Z"/>`;
+const wing = linear("#fff", "#dcdcdc");
+const stripe = linear("#555", "#101011");
+const honey = glow([0.42, 0.2], 0.8, [0, "#ffbd53"], [0.55, "#ff8900"], [1, "#bc4200"]);
 
-export default ((detail) =>
-  tile(
-    `
-  ${gradient("wing", "#fff", "#dcdcdc")}
-  ${gradient("stripe", "#555", "#101011")}
-  <radialGradient id="honey" cx=".42" cy=".2" r=".8">
-    <stop stop-color="#ffbd53"/><stop offset=".55" stop-color="#ff8900"/>
-    <stop offset="1" stop-color="#bc4200"/>
-  </radialGradient>
-  ${detail === "small" ? bee : shadow(bee)}`,
-    "#ffcf46",
-    "#ffab00",
-  )) satisfies Icon;
+const bee = group(
+  fill(path("M40 36Q50 4 62 13Q68 18 48 36Z"), wing),
+  fill(ellipse(43, 58, 28, 26), honey),
+  fill(path("M37 32C55 41 51 70 32 80Q55 91 64 55L66 47Q55 30 37 32Z"), stripe),
+  fill(path("M48 52L65 33C86 18 100 57 72 56Z"), wing),
+);
+
+export default icon(({ px }) =>
+  tile(px <= 32 ? bee : shadow(bee), { background: linear("#ffcf46", "#ffab00") }),
+);

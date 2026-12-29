@@ -1,0 +1,117 @@
+export type Point = readonly [number, number];
+type Stop = readonly [number, string];
+type Gradient = Readonly<
+  | { kind: "linear"; stops: readonly Stop[] }
+  | { kind: "radial"; center: Point; radius: number; stops: readonly Stop[] }
+>;
+export type Paint = string | Gradient;
+
+export type Shape = Readonly<
+  | { kind: "path"; d: string }
+  | { kind: "ellipse"; cx: number; cy: number; rx: number; ry: number }
+  | { kind: "rect"; x: number; y: number; width: number; height: number; rx: number }
+>;
+type Transform = Readonly<{
+  x?: number;
+  y?: number;
+  scale?: number | Point;
+  angle?: number;
+  pivot?: Point;
+}>;
+type Stroke = Readonly<{ width: number; cap?: "butt" | "round" | "square" }>;
+type Light = Readonly<{ blur?: number; dy?: number; opacity?: number }>;
+
+export type Drawing = Readonly<
+  | { kind: "paint"; shape: Shape; paint: Paint; line?: Stroke }
+  | { kind: "group"; children: readonly Drawing[] }
+  | { kind: "move"; child: Drawing; transform: Transform }
+  | { kind: "clip"; child: Drawing; boundary: Shape }
+  | { kind: "cutout"; child: Drawing; holes: readonly Shape[] }
+  | { kind: "shadow"; child: Drawing; light: Light }
+>;
+export type Icon = (context: { readonly px: number }) => Drawing;
+export const icon = (recipe: Icon) => recipe;
+
+export const path = (d: string): Shape => ({ kind: "path", d });
+export const ellipse = (cx: number, cy: number, rx: number, ry = rx): Shape => ({
+  kind: "ellipse",
+  cx,
+  cy,
+  rx,
+  ry,
+});
+export const rect = (x: number, y: number, width: number, height: number, rx = 0): Shape => ({
+  kind: "rect",
+  x,
+  y,
+  width,
+  height,
+  rx,
+});
+
+export const linear = (top: string, bottom: string): Gradient => ({
+  kind: "linear",
+  stops: [
+    [0, top],
+    [1, bottom],
+  ],
+});
+export const glow = (center: Point, radius: number, ...stops: Stop[]): Gradient => ({
+  kind: "radial",
+  center,
+  radius,
+  stops,
+});
+export const fill = (shape: Shape, paint: Paint): Drawing => ({ kind: "paint", shape, paint });
+export const stroke = (shape: Shape, paint: Paint, line: Stroke): Drawing => ({
+  kind: "paint",
+  shape,
+  paint,
+  line,
+});
+
+export const group = (...children: Drawing[]): Drawing => ({ kind: "group", children });
+export const empty = () => group();
+export const move = (child: Drawing, transform: Transform): Drawing => ({
+  kind: "move",
+  child,
+  transform,
+});
+export const clip = (child: Drawing, boundary: Shape): Drawing => ({
+  kind: "clip",
+  child,
+  boundary,
+});
+export const cutout = (child: Drawing, ...holes: Shape[]): Drawing => ({
+  kind: "cutout",
+  child,
+  holes,
+});
+export const shadow = (child: Drawing, light: Light = {}): Drawing => ({
+  kind: "shadow",
+  child,
+  light,
+});
+
+export function repeat(count: number, part: Drawing, pivot: Point = [50, 50]) {
+  if (!Number.isInteger(count) || count < 1)
+    throw new Error("repeat count must be a positive integer");
+  return group(
+    ...Array.from({ length: count }, (_, i) => move(part, { angle: (360 * i) / count, pivot })),
+  );
+}
+
+export function mirrored(part: Drawing) {
+  return group(part, move(part, { scale: [-1, 1] }));
+}
+
+export const tileOutline = path(
+  "M30 0H70C91 0 100 9 100 30V70C100 91 91 100 70 100H30C9 100 0 91 0 70V30C0 9 9 0 30 0",
+);
+
+export function tile(
+  mark: Drawing,
+  { background = linear("#fff", "#e6e6e8") }: { background?: Paint } = {},
+) {
+  return clip(group(fill(rect(0, 0, 100, 100), background), mark), tileOutline);
+}

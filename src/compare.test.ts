@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
-import { svg } from "./art";
+import { svg } from "./svg";
 import { compare, size } from "./compare";
 
 test("the overlay averages two images and the difference amplifies channel errors", async () => {

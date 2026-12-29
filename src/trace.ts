@@ -1,7 +1,8 @@
 import { ColorMode, Hierarchical, PathSimplifyMode, vectorize } from "@neplex/vectorizer";
 import sharp from "sharp";
 import { size } from "./compare";
-import { svg, tilePath } from "./art";
+import { svg, geometry } from "./svg";
+import { tileOutline } from "./drawing";
 
 export type Format = "tile" | "mark" | "mono" | "image";
 
@@ -62,7 +63,7 @@ export async function trace(source: Buffer, format: Format) {
   const group = `<g transform="scale(${100 / size})">${paths}</g>`;
   const body =
     format === "tile"
-      ? `<clipPath id="bounds">${tilePath}</clipPath><g clip-path="url(#bounds)">${group}</g>`
+      ? `<clipPath id="bounds">${geometry(tileOutline)}</clipPath><g clip-path="url(#bounds)">${group}</g>`
       : group;
   return { drawing: svg(body, 1024), background };
 }

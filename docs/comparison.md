@@ -39,7 +39,7 @@ definitions](../src/sheets.ts) use coordinates normalized to a 600-pixel
 sheet width. The original files stay outside the repository.
 
 Open `out/atlas/index.html` in a browser. Choose the six hand-drawn studies,
-the three new designs, or a sheet of traced icons. Move Overlay from 0%
+the other recipes, or a sheet of traced icons. Move Overlay from 0%
 (reference) to 100% (render). Save any SVG or render one by its sheet and
 position, for example `bun run render out/atlas/10-102.svg`.
 

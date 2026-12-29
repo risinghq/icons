@@ -1,42 +1,68 @@
 # Draw an icon
 
-Copy [the star](../apps/star/icon.ts) to `apps/my-app/icon.ts`. Draw inside a
-100 × 100 square. The default export returns SVG elements. Use `tile` to
-clip the drawing to a rounded background or leave the edges transparent
-like [the stamp](../apps/stamp/icon.ts).
-
-Run `bun run render my-app` to update just `out/my-app/`. Run the full
-command again to refresh the comparison sheet.
-
-| Drawing | Files                                                                                                       |
-| ------- | ----------------------------------------------------------------------------------------------------------- |
-| Small   | `favicon.svg`, `icon-16.png`, `icon-32.png`                                                                 |
-| Full    | `icon.svg`, `icon-48.png`, `apple-touch-icon.png` (180 px), `icon-192.png`, `icon-512.png`, `icon-1024.png` |
-| Both    | `favicon.ico` contains the 16, 32 and 48 pixel PNGs                                                         |
-
-The PNGs preserve transparency. For an opaque home screen icon, draw a
-background that fills the square to the corners.
-
-## Compose a new mark
-
-[The drawing parts](../src/parts.ts) use the center of the 100 × 100 canvas
-as their pivot. Try this in `apps/my-app/icon.ts`.
+Create `apps/orbit/icon.ts` and run `bun run render orbit`. Open
+`out/orbit/icon.svg` and `out/orbit/icon-16.png` together. This example
+uses fewer dots and drops the shadow in a browser tab.
 
 ```ts
-import { tile, type Icon } from "../../src/art";
-import { face, place, radial } from "../../src/parts";
+import { ellipse, fill, group, icon, linear, repeat, shadow, tile } from "../../src/drawing";
+import { face } from "../../src/parts";
 
-const dot = '<circle cx="50" cy="17" r="8" fill="#ffbd55"/>';
+const dot = fill(ellipse(50, 16, 7), "#ffbd55");
 
-export default ((detail) => {
-  const ring = radial(detail === "small" ? 6 : 10, dot);
-  const expression = place(face(detail), 50, 50, 0.82, -8);
-  return tile(ring + expression, "#fff2cf", "#ffc79f");
-}) satisfies Icon;
+export default icon(({ px }) => {
+  const ring = repeat(px <= 16 ? 6 : 10, dot);
+  const mark = group(px <= 32 ? ring : shadow(ring), face(px));
+  return tile(mark, { background: linear("#fff2cf", "#ffc79f") });
+});
 ```
 
-Change the dot or the repeat count to vary the ring. `place` takes the new
-center, scale and rotation in degrees. `mirrored` draws a second copy across
-the vertical centerline. [Pond](../apps/pond/icon.ts) uses it for the eyes.
+## Share the outline
 
-[See the original examples](../apps) for more combinations.
+[Sunrise](../apps/sunrise/mark.ts) defines the disc and both ripples once.
+[Horizon](../apps/horizon/icon.ts) gives them one ink on transparency.
+[Sunrise's tile](../apps/sunrise/icon.ts) adds lighting.
+[Doze](../apps/doze/icon.ts) adds a face and rotates the group. Each passes
+the actual pixel width to the same function. At 16 px it drops one ripple.
+
+## Compose the drawing
+
+Use the [drawing functions](../src/drawing.ts) on a 100 × 100 canvas.
+Coordinates start at the top left. A drawing can extend past the edge.
+
+- Draw a contour with `path` using SVG path data, or use `rect` and
+  `ellipse`. Omit the second ellipse radius for a circle.
+- Paint a shape with `fill` or `stroke`. Pass a color, a vertical
+  `linear` gradient or a radial `glow`. For a glow, express the center,
+  radius and ordered stop offsets as fractions of the shape's bounds.
+  Reuse the same paint object to share a definition, as in
+  [Bee](../apps/bee/icon.ts).
+- Stack drawings back to front with `group`. Apply `shadow` to the
+  assembled group for a single shadow. Use `empty()` to omit a layer.
+- `move(mark, { scale: 0.8, angle: 10, x: 4, y: -2 })` scales and rotates
+  clockwise around the canvas center, then translates right and up.
+  Set `pivot: [x, y]` for another center. Nested transforms act inside out.
+- `mirrored` includes the original and its horizontal reflection.
+  `repeat(count, mark, pivot)` distributes copies around the pivot.
+  The pivot defaults to the center.
+- `clip(drawing, shape)` keeps the inside. `cutout(drawing, ...holes)`
+  removes alpha through the group. [Fold](../apps/fold/icon.ts) uses both.
+  Return a drawing directly to keep transparency, or wrap it in `tile` to
+  add a rounded background. For opaque square artwork, put a filled
+  `rect(0, 0, 100, 100)` behind the mark.
+
+## Check the exports
+
+Run `bun run render` to refresh the whole gallery. Inspect the first two
+samples on each background at 100% zoom. The ICO can use a dedicated 16 px
+drawing. A browser shrinking the SVG uses the 32 px composition.
+
+| File                                                                                         | Drawing                      |
+| -------------------------------------------------------------------------------------------- | ---------------------------- |
+| `favicon.svg`                                                                                | 32 px                        |
+| `icon.svg`                                                                                   | 1024 px                      |
+| `icon-16.png`, `icon-32.png`, `icon-48.png`, `icon-192.png`, `icon-512.png`, `icon-1024.png` | Each at its own width        |
+| `apple-touch-icon.png`                                                                       | 180 px                       |
+| `favicon.ico`                                                                                | Native 16, 32 and 48 px PNGs |
+
+[Compare a render with a reference](comparison.md) to check alignment and color.

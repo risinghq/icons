@@ -1,32 +1,41 @@
-import { gradient, shadow, type Icon } from "../../src/art";
+import {
+  cutout,
+  ellipse,
+  fill,
+  group,
+  icon,
+  linear,
+  move,
+  path,
+  rect,
+  shadow,
+  stroke,
+} from "../../src/drawing";
 
-function perforations(count: number) {
-  return Array.from({ length: count }, (_, index) => {
-    const position = ((index + 0.5) * 100) / count;
-    return [0, 90, 180, 270]
-      .map(
-        (angle) =>
-          `<circle transform="rotate(${angle} 50 50)" cx="${position}" cy="0" r="${23 / count}" fill="black"/>`,
-      )
-      .join("");
-  }).join("");
+function paper(count: number) {
+  const holes = Array.from({ length: count }, (_, i) => {
+    const offset = ((i + 0.5) * 100) / count;
+    const radius = 23 / count;
+    return [
+      ellipse(offset, 0, radius),
+      ellipse(offset, 100, radius),
+      ellipse(0, offset, radius),
+      ellipse(100, offset, radius),
+    ];
+  });
+  const sheet = fill(rect(0, 0, 100, 100, 6), linear("#bcff54", "#68a81b"));
+  return cutout(sheet, ...holes.flat());
 }
 
-export default ((detail) => {
-  const eyes = [32, 61]
-    .map(
-      (x) => `<rect x="${x}" y="21" width="22" height="36" rx="11" fill="url(#eye)"/>
-    <ellipse cx="${x + 16}" cy="27" rx="3.5" ry="3" fill="white"/>`,
-    )
-    .join("");
+const ink = linear("#050801", "#2e420f");
+const eyes = group(
+  ...[32, 61].map((x) =>
+    group(fill(rect(x, 21, 22, 36, 11), ink), fill(ellipse(x + 16, 27, 3.5, 3), "white")),
+  ),
+);
+const mouth = stroke(path("M22 56Q26 66 38 67"), "#131b06", { width: 6, cap: "round" });
 
-  return `${gradient("lime", "#bcff54", "#68a81b")}
-    ${gradient("eye", "#050801", "#2e420f")}
-    <mask id="edge"><rect width="100" height="100" rx="6" fill="white"/>${perforations(detail === "small" ? 2 : 3)}</mask>
-    <g transform="translate(50 50) rotate(-7.5) scale(.85 .88) translate(-50 -50)">
-      <rect width="100" height="100" fill="url(#lime)" mask="url(#edge)"/>
-      <g transform="rotate(-12 50 50)">${detail === "small" ? eyes : shadow(eyes)}
-        <path d="M22 56Q26 66 38 67" fill="none" stroke="#131b06" stroke-width="6" stroke-linecap="round"/>
-      </g>
-    </g>`;
-}) satisfies Icon;
+export default icon(({ px }) => {
+  const expression = move(group(px <= 32 ? eyes : shadow(eyes), mouth), { angle: -12 });
+  return move(group(paper(px <= 32 ? 2 : 3), expression), { angle: -7.5, scale: [0.85, 0.88] });
+});

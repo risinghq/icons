@@ -1,9 +1,9 @@
-import { tile, shadow, type Icon } from "../../src/art";
-import { radial } from "../../src/parts";
+import { ellipse, fill, group, icon, linear, path, repeat, shadow, tile } from "../../src/drawing";
 
-export default ((detail) => {
-  const petal = '<path d="M50 42C34 26 42 15 51 9Q65 24 50 42Z" fill="#ffefaa"/>';
-  const flower =
-    radial(detail === "small" ? 6 : 9, petal) + '<circle cx="50" cy="50" r="6" fill="#ffaf52"/>';
-  return tile(detail === "small" ? flower : shadow(flower), "#7345b9", "#2c1164");
-}) satisfies Icon;
+const petal = fill(path("M50 42C34 26 42 15 51 9Q65 24 50 42Z"), "#ffefaa");
+const center = fill(ellipse(50, 50, 6), "#ffaf52");
+
+export default icon(({ px }) => {
+  const flower = group(repeat(px <= 32 ? 6 : 9, petal), center);
+  return tile(px <= 32 ? flower : shadow(flower), { background: linear("#7345b9", "#2c1164") });
+});
