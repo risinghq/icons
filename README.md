@@ -8,6 +8,9 @@ bun install
 bun run render
 ```
 
+Run `bun run studio` and open `out/studio.html` for the offline
+[icon studio](docs/studio.md).
+
 Open `out/preview.png` at 100% zoom. Each row shows the design at 160 pixels,
 then four samples on each background. Compare the native 16 px drawing with
 the SVG scaled to 16 px, followed by the 32 and 48 px drawings.
