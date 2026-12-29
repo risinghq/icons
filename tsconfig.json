@@ -1,0 +1,9 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "module": "Preserve",
+    "types": ["bun"],
+    "skipLibCheck": true,
+    "noEmit": true
+  }
+}
