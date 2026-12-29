@@ -3,11 +3,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "atlas": "bun src/atlas.ts",
+    "trace": "bun src/trace.ts",
+    "compare": "bun src/compare.ts",
     "render": "bun src/render.ts",
     "check": "tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && bun test"
   },
   "dependencies": {
-    "@resvg/resvg-js": "^2.6.2"
+    "@neplex/vectorizer": "^0.1.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@types/bun": "^1.5.0",
