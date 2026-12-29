@@ -18,7 +18,11 @@ type Transform = Readonly<{
   angle?: number;
   pivot?: Point;
 }>;
-type Stroke = Readonly<{ width: number; cap?: "butt" | "round" | "square" }>;
+type Stroke = Readonly<{
+  width: number;
+  join?: "round" | "miter" | "bevel";
+  cap?: "butt" | "round" | "square";
+}>;
 type Light = Readonly<{ blur?: number; dy?: number; opacity?: number }>;
 
 export type Drawing = Readonly<

@@ -88,6 +88,34 @@ Coordinates start at the top left. A drawing can extend past the edge.
   add a rounded background. For opaque square artwork, put a filled
   `rect(0, 0, 100, 100)` behind the mark.
 
+## Reuse an existing drawing
+
+For a sticker, pass the shapes that define the outside edge and the
+finished drawing to [sticker](../src/stickers.ts). It draws rounded
+white borders behind all the shapes before painting the artwork.
+[Hash](../apps/hash/icon.ts) and [Sand](../apps/sand/icon.ts) share a
+symbol with different paint, angle and scale. The [table helper](../src/table.ts)
+rotates an action and the entire grid together. Its menu variant uses
+thinner lines and lighter cell shading.
+
+To reuse a trace, copy the JSON from [the atlas](comparison.md) or
+`out/trace.json` beside a new recipe as `art.json`. Each shape uses a
+zero-based palette index, a path and an offset. Later shapes cover earlier
+ones. Change a palette entry to recolor every path using that ink.
+
+```ts
+import { icon } from "../../src/drawing";
+import { artwork } from "../../src/layers";
+import data from "./art.json";
+
+const palette = data.palette.map((ink, i) => (i === 0 ? "#3555de" : ink));
+export default icon(() => artwork(data, palette));
+```
+
+A trace captures color regions. It cannot identify a wing, a face or
+which highlights belong to one light source. Use a named part when you
+need to change those features independently.
+
 ## Check the exports
 
 Run `bun run render` to refresh the whole gallery. Inspect the first two

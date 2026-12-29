@@ -23,9 +23,12 @@
     const slider = document.querySelector("input");
     const gallery = document.querySelector("section");
 
-    function row({ id, error }) {
+    function row({ id, error, source }) {
+      const layers = source
+        ? `<a href="${source}.json" download>Layers${source === id ? "" : " · " + source}</a>`
+        : "";
       return `<article>
-    <header><strong>${id}</strong><span>RGB error ${error.toFixed(2)}</span><a href="${id}.svg" download>Save SVG</a></header>
+    <header><strong>${id}</strong><span>RGB error ${error.toFixed(2)}</span>${layers}<a href="${id}.svg" download>Save SVG</a></header>
     <div class="strip" style="--image:url('${id}.png')"><div class="mix"></div></div>
   </article>`;
     }
@@ -35,8 +38,9 @@
       for (const link of gallery.querySelectorAll("a[download]")) {
         const name = decodeURIComponent(link.getAttribute("href"));
         if (!urls.has(name)) {
-          const svg = new Blob([drawings[name]], { type: "image/svg+xml" });
-          urls.set(name, URL.createObjectURL(svg));
+          const type = name.endsWith(".json") ? "application/json" : "image/svg+xml";
+          const file = new Blob([drawings[name]], { type });
+          urls.set(name, URL.createObjectURL(file));
         }
         link.download = name;
         link.href = urls.get(name);
@@ -70,6 +74,9 @@
     select.add(new Option("Hand drawn", "recipes"));
     select.add(new Option("Sheet 7 · drawn marks", "marks"));
     select.add(new Option("Sheet 13 · characters", "characters"));
+    select.add(new Option("Sheet 11 · stickers", "stickers"));
+    select.add(new Option("Sheet 15 · shaded icons", "relief"));
+    select.add(new Option("Sheet 17 · actions", "actions"));
     select.add(new Option("New designs", "originals"));
     for (const group of new Set(entries.map((item) => item.group))) {
       if (!/^\d+$/.test(group)) continue;
@@ -77,8 +84,9 @@
       select.add(new Option("Sheet " + group + " · " + count + " traced", group));
     }
 
-    if (["#originals", "#marks", "#characters"].includes(location.hash))
-      select.value = location.hash.slice(1);
+    const requested = location.hash.slice(1);
+    if (Array.from(select.options).some((option) => option.value === requested))
+      select.value = requested;
     select.onchange = choose;
     slider.oninput = blend;
     choose();

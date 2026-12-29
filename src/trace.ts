@@ -1,4 +1,5 @@
 import { ColorMode, Hierarchical, PathSimplifyMode, vectorize } from "@neplex/vectorizer";
+import { extractLayers } from "./layers";
 import sharp from "sharp";
 import { size } from "./compare";
 import { svg, geometry } from "./svg";
@@ -65,13 +66,21 @@ export async function trace(source: Buffer, format: Format) {
     format === "tile"
       ? `<clipPath id="bounds">${geometry(tileOutline)}</clipPath><g clip-path="url(#bounds)">${group}</g>`
       : group;
-  return { drawing: svg(body, 1024), background };
+  return {
+    drawing: svg(body, 1024),
+    background,
+    layers: extractLayers(paths, size, format === "tile"),
+  };
 }
 
 if (import.meta.main) {
   const [path, format = "image"] = process.argv.slice(2);
   if (!["tile", "mark", "mono", "image"].includes(format))
     throw new Error("Expected tile, mark, mono or image");
-  const { drawing } = await trace(Buffer.from(await Bun.file(path).bytes()), format as Format);
+  const { drawing, layers } = await trace(
+    Buffer.from(await Bun.file(path).bytes()),
+    format as Format,
+  );
   await Bun.write("out/trace.svg", drawing);
+  await Bun.write("out/trace.json", JSON.stringify(layers, null, 2));
 }

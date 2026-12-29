@@ -106,7 +106,7 @@ class Document {
     if (!line) return geometry(shape, `fill="${ink}"`);
     return geometry(
       shape,
-      `fill="none" stroke="${ink}" stroke-width="${finite("stroke.width", line.width)}" stroke-linecap="${line.cap ?? "butt"}"`,
+      `fill="none" stroke="${ink}" stroke-width="${finite("stroke.width", line.width)}" stroke-linejoin="${line.join ?? "miter"}" stroke-linecap="${line.cap ?? "butt"}"`,
     );
   }
 

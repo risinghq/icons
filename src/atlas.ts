@@ -1,3 +1,4 @@
+import { sourceFor } from "./sources";
 import { writeProofs } from "./proof";
 import { compare } from "./compare";
 import { crops } from "./sheets";
@@ -12,18 +13,26 @@ for (const name of originals) {
 }
 
 for await (const { id, sheet, source, format } of crops(folder)) {
-  const { drawing, background } = await trace(source, format);
+  const { drawing, background, layers } = await trace(source, format);
   const { strip, error } = await compare(source, drawing, background);
   const name = "out/atlas/" + id;
+  await Bun.write(name + ".json", JSON.stringify(layers, null, 2));
   await Bun.write(name + ".svg", drawing);
   await Bun.write(name + ".png", strip);
-  entries.push({ id, group: String(sheet), error: Number(error.toFixed(2)) });
+  entries.push({
+    id,
+    source: sourceFor(id),
+    group: String(sheet),
+    error: Number(error.toFixed(2)),
+  });
 }
 
 await Bun.write("out/atlas/results.json", JSON.stringify(entries, null, 2));
 // Local file links can navigate instead of downloading in Chromium.
 const downloads: Record<string, string> = {};
 for (const id of [...originals, ...entries.map((entry) => entry.id)]) {
+  if (/^\d+-\d+$/.test(id))
+    downloads[id + ".json"] = await Bun.file("out/atlas/" + id + ".json").text();
   downloads[id + ".svg"] = await Bun.file("out/atlas/" + id + ".svg").text();
 }
 await Bun.write("out/atlas/downloads.js", "const drawings = " + JSON.stringify(downloads) + ";");

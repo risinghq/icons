@@ -39,6 +39,18 @@ test("a new mark can be traced, exported and compared", async () => {
     run("render", "out/trace.svg");
     run("compare", "dot.png", "out/trace.svg");
     const icon = await sharp(join(cwd, "out/imported/icon-16.png")).ensureAlpha().raw().toBuffer();
+    const file = join(cwd, "out/trace.json");
+    const layers = await Bun.file(file).json();
+    layers.palette = layers.palette.map(() => "#e52f60");
+    await Bun.write(file, JSON.stringify(layers));
+    run("render", "out/trace.json");
+    const recolored = await sharp(join(cwd, "out/imported/icon-16.png"))
+      .ensureAlpha()
+      .raw()
+      .toBuffer();
+    const center = (8 * 16 + 8) * 4;
+    expect([...recolored.subarray(center, center + 4)]).toEqual([229, 47, 96, 255]);
+    expect(recolored[3]).toBe(0);
     expect(icon[3]).toBe(0);
     expect(icon[(8 * 16 + 8) * 4 + 3]).toBe(255);
     const proof = await sharp(join(cwd, "out/comparison.png")).metadata();
