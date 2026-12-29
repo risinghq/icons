@@ -1,12 +1,7 @@
 import sharp from "sharp";
 import { compare, size } from "./compare";
 import { crops, recipes } from "./sheets";
-import { svg, type Icon } from "./art";
-
-export async function draw(name: string) {
-  const icon: Icon = (await import(`../apps/${name}/icon.ts`)).default;
-  return svg(icon("full"), 1024);
-}
+import { loadIcon } from "./catalog";
 
 export async function writeProofs(folder: string) {
   const entries = [];
@@ -19,7 +14,7 @@ export async function writeProofs(folder: string) {
   const strips: Buffer[] = [];
   for await (const { source, sheet } of crops(folder, Object.keys(recipes).map(Number))) {
     const name = recipes[sheet];
-    const drawing = await draw(name);
+    const drawing = (await loadIcon(name))(1024);
     const background = backgrounds[sheet] ?? "#bdbdbd";
     const { strip, error } = await compare(source, drawing, background);
     await Bun.write("out/atlas/" + name + ".png", strip);

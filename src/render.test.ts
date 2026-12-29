@@ -1,7 +1,9 @@
 import { expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
+import { Resvg } from "@resvg/resvg-js";
 import { join } from "node:path";
+import { names } from "./catalog";
 
 function run(cwd: string, ...args: string[]) {
   return Bun.spawnSync([process.execPath, join(import.meta.dir, "render.ts"), ...args], { cwd });
@@ -32,17 +34,14 @@ test("render writes the gallery and embeds each favicon at native size", () => {
     const preview = readFileSync(join(cwd, "out/preview.png"));
     expect(preview.readUInt32BE(16)).toBe(720);
 
-    for (const name of [
-      "bee",
-      "bird",
-      "bloom",
-      "mist",
-      "pond",
-      "spark",
-      "stamp",
-      "star",
-      "stride",
-    ]) {
+    const sunrise = join(cwd, "out/sunrise");
+    const scalable = readFileSync(join(sunrise, "favicon.svg"));
+    const scaled = (value: number) =>
+      new Resvg(scalable, { fitTo: { mode: "width", value } }).render().asPng();
+    expect(scaled(32)).toEqual(readFileSync(join(sunrise, "icon-32.png")));
+    expect(scaled(16)).not.toEqual(readFileSync(join(sunrise, "icon-16.png")));
+
+    for (const name of names) {
       const folder = join(cwd, "out", name);
       checkFrames(folder);
       const touch = readFileSync(join(folder, "apple-touch-icon.png"));

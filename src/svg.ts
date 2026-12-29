@@ -1,0 +1,144 @@
+import type { Drawing, Icon, Paint, Shape } from "./drawing";
+
+export function svg(body: string, size: number) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}">${body}</svg>`;
+}
+
+function finite(property: string, value: number) {
+  if (!Number.isFinite(value)) throw new Error(property + " must be finite");
+  return value;
+}
+
+function attribute(value: string) {
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
+}
+
+export function geometry(shape: Shape, style = "") {
+  const { kind, ...properties } = shape;
+  const attributes = Object.entries(properties).map(([key, value]) => {
+    if (typeof value === "number") finite(kind + "." + key, value);
+    else if (
+      /NaN|Infinity|undefined/.test(value) ||
+      String(value)
+        .match(/[-+]?(?:\d+\.?\d*|\.\d+)[eE][-+]?\d+/g)
+        ?.some((token) => !Number.isFinite(Number(token)))
+    )
+      throw new Error("path.d contains an invalid coordinate");
+    return `${key}="${attribute(String(value))}"`;
+  });
+  return `<${kind} ${attributes.join(" ")} ${style}/>`;
+}
+
+type NodeOf<K extends Drawing["kind"]> = Extract<Drawing, { kind: K }>;
+
+function transform({
+  x = 0,
+  y = 0,
+  scale = 1,
+  angle = 0,
+  pivot: [cx, cy] = [50, 50],
+}: NodeOf<"move">["transform"]) {
+  const [sx, sy] = typeof scale === "number" ? [scale, scale] : scale;
+  for (const [key, value] of Object.entries({ x, y, sx, sy, angle, cx, cy }))
+    finite("transform." + key, value);
+  return `translate(${finite("translate.x", x + cx)} ${finite("translate.y", y + cy)}) rotate(${angle}) scale(${sx} ${sy}) translate(${-cx} ${-cy})`;
+}
+
+function gradient(paint: Exclude<Paint, string>, id: string) {
+  if (paint.stops.length < 2) throw new Error("gradient requires two or more stops");
+  let previous = 0;
+  const stops = paint.stops
+    .map(([offset, color]) => {
+      if (!Number.isFinite(offset) || offset < previous || offset > 1 || !color.trim())
+        throw new Error("invalid gradient stop at " + offset);
+      previous = offset;
+      return `<stop offset="${offset}" stop-color="${attribute(color)}"/>`;
+    })
+    .join("");
+
+  if (paint.kind === "linear")
+    return `<linearGradient id="${id}" x2="0" y2="1">${stops}</linearGradient>`;
+  const [cx, cy] = paint.center;
+  if (finite("radius", paint.radius) <= 0) throw new Error("radius must be positive");
+  return `<radialGradient id="${id}" cx="${finite("cx", cx)}" cy="${finite("cy", cy)}" r="${paint.radius}">${stops}</radialGradient>`;
+}
+
+function filter(id: string, { blur = 4, dy = 6, opacity = 0.28 }: NodeOf<"shadow">["light"]) {
+  return `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">
+    <feGaussianBlur in="SourceAlpha" stdDeviation="${finite("blur", blur)}"/>
+    <feOffset dy="${finite("dy", dy)}"/>
+    <feComponentTransfer><feFuncA type="linear" slope="${finite("opacity", opacity)}"/></feComponentTransfer>
+    <feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>`;
+}
+
+class Document {
+  private ids = new Map<object, string>();
+  private definitions: string[] = [];
+
+  private define(key: object, build: (id: string) => string) {
+    let id = this.ids.get(key);
+    if (!id) {
+      id = "d" + this.ids.size;
+      this.ids.set(key, id);
+      this.definitions.push(build(id));
+    }
+    return "url(#" + id + ")";
+  }
+
+  private painted({ shape, paint, line }: NodeOf<"paint">) {
+    const ink =
+      typeof paint === "string"
+        ? attribute(paint)
+        : this.define(paint, (id) => gradient(paint, id));
+    if (!line) return geometry(shape, `fill="${ink}"`);
+    return geometry(
+      shape,
+      `fill="none" stroke="${ink}" stroke-width="${finite("stroke.width", line.width)}" stroke-linecap="${line.cap ?? "butt"}"`,
+    );
+  }
+
+  private draw(node: Drawing): string {
+    switch (node.kind) {
+      case "paint":
+        return this.painted(node);
+      case "group":
+        return node.children.map((child) => this.draw(child)).join("");
+      case "move":
+        return `<g transform="${transform(node.transform)}">${this.draw(node.child)}</g>`;
+      case "clip": {
+        const ref = this.define(
+          node.boundary,
+          (id) => `<clipPath id="${id}">${geometry(node.boundary)}</clipPath>`,
+        );
+        return `<g clip-path="${ref}">${this.draw(node.child)}</g>`;
+      }
+      case "cutout": {
+        const holes = node.holes.map((shape) => geometry(shape, 'fill="black"')).join("");
+        const ref = this.define(
+          node,
+          (id) =>
+            `<mask id="${id}"><rect x="-10%" y="-10%" width="120%" height="120%" fill="white"/>${holes}</mask>`,
+        );
+        return `<g mask="${ref}">${this.draw(node.child)}</g>`;
+      }
+      case "shadow": {
+        const ref = this.define(node.light, (id) => filter(id, node.light));
+        return `<g filter="${ref}">${this.draw(node.child)}</g>`;
+      }
+    }
+  }
+
+  render(drawing: Drawing, px: number) {
+    const body = this.draw(drawing);
+    return svg("<defs>" + this.definitions.join("") + "</defs>" + body, px);
+  }
+}
+
+export function renderIcon(name: string, recipe: Icon, px: number) {
+  try {
+    return new Document().render(recipe({ px }), px);
+  } catch (error) {
+    throw new Error(`${name} at ${px}px: ${error}`, { cause: error });
+  }
+}

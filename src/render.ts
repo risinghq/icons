@@ -1,9 +1,7 @@
 import { Resvg } from "@resvg/resvg-js";
-import { svg, type Icon } from "./art";
+import { loadIcon, names } from "./catalog";
 import { ico } from "./ico";
 
-const apps = new Bun.Glob("*/icon.ts").scanSync({ cwd: import.meta.dir + "/../apps" });
-const names = Array.from(apps, (path) => path.split("/")[0]).sort();
 const sizes = [16, 32, 48, 180, 192, 512, 1024];
 
 function raster(source: string, size: number) {
@@ -11,18 +9,16 @@ function raster(source: string, size: number) {
 }
 
 async function render(name: string) {
-  const icon: Icon = (await import(`../apps/${name}/icon.ts`)).default;
-  const folder = "out/" + name;
-  return exportSet(folder, svg(icon("small"), 32), svg(icon("full"), 1024));
+  return exportSet("out/" + name, await loadIcon(name));
 }
 
-async function exportSet(folder: string, small: string, full: string) {
-  await Bun.write(folder + "/favicon.svg", small);
-  await Bun.write(folder + "/icon.svg", full);
-
+async function exportSet(folder: string, draw: (px: number) => string) {
   const frames = new Map<number, Buffer>();
   for (const size of sizes) {
-    const png = raster(size <= 32 ? small : full, size);
+    const source = draw(size);
+    if (size === 32) await Bun.write(folder + "/favicon.svg", source);
+    if (size === 1024) await Bun.write(folder + "/icon.svg", source);
+    const png = raster(source, size);
     if (size <= 48) frames.set(size, png);
     const file = size === 180 ? "apple-touch-icon" : `icon-${size}`;
     await Bun.write(`${folder}/${file}.png`, png);
@@ -40,10 +36,12 @@ function sample(png: Buffer, x: number, y: number, size: number) {
 async function row(name: string, index: number) {
   const frames = await render(name);
   const large = await Bun.file(`out/${name}/icon-512.png`).bytes();
+  const scaled = raster(await Bun.file(`out/${name}/favicon.svg`).text(), 16);
   const onBackground = (x: number) =>
-    Array.from(frames, ([size, png]) =>
-      sample(png, x + size * 4 - size / 2, 108 - size / 2, size),
-    ).join("");
+    sample(frames.get(16)!, x + 32, 100, 16) +
+    sample(scaled, x + 78, 100, 16) +
+    sample(frames.get(32)!, x + 124, 92, 32) +
+    sample(frames.get(48)!, x + 184, 84, 48);
 
   return `<g transform="translate(0 ${index * 216})">
     ${sample(Buffer.from(large), 28, 28, 160)}
@@ -67,7 +65,7 @@ else if (target.endsWith(".svg")) {
   const drawing = await Bun.file(target).text();
   const image = new Resvg(drawing);
   if (image.width !== image.height) throw new Error("An icon needs a square SVG canvas");
-  await exportSet("out/imported", drawing, drawing);
+  await exportSet("out/imported", () => drawing);
 } else if (names.includes(target)) await render(target);
 else {
   console.error("Choose an app from " + names.join(", "));

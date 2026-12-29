@@ -1,7 +1,7 @@
 # icons
 
-Render favicons and app icons from editable SVG drawings. Each app has one
-TypeScript file and can draw a simpler version for browser tabs.
+Render favicons and app icons from TypeScript drawings. Combine shapes,
+gradients and cutouts, then adjust details for each export size.
 
 ```sh
 bun install
@@ -9,9 +9,10 @@ bun run render
 ```
 
 Open `out/preview.png` at 100% zoom. Each row shows the design at 160 pixels,
-then at 16, 32 and 48 pixels on light and dark backgrounds.
+then four samples on each background. Compare the native 16 px drawing with
+the SVG scaled to 16 px, followed by the 32 and 48 px drawings.
 
-![Nine drawings at app and tab sizes](docs/preview.png)
+![Fifteen drawings at app and tab sizes](docs/preview.png)
 
 [Draw an icon](docs/drawing.md) with repeated shapes, mirrored details and faces.
 [Trace and compare](docs/comparison.md) a new sketch or review the 17 reference sheets.

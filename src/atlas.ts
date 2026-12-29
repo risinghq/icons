@@ -1,12 +1,14 @@
-import { writeProofs, draw } from "./proof";
+import { writeProofs } from "./proof";
 import { compare } from "./compare";
 import { crops } from "./sheets";
 import { trace } from "./trace";
+import { names, loadIcon } from "./catalog";
 
 const folder = process.argv[2];
 const entries = await writeProofs(folder);
-for (const name of ["bloom", "spark", "mist"]) {
-  await Bun.write("out/atlas/" + name + ".svg", await draw(name));
+const originals = names.filter((name) => !entries.some((entry) => entry.id === name));
+for (const name of originals) {
+  await Bun.write("out/atlas/" + name + ".svg", (await loadIcon(name))(1024));
 }
 
 for await (const { id, sheet, source, format } of crops(folder)) {
@@ -23,6 +25,10 @@ const template = await Bun.file(import.meta.dir + "/review.html").text();
 await Bun.write("out/atlas/review.css", Bun.file(import.meta.dir + "/review.css"));
 await Bun.write(
   "out/atlas/index.html",
-  template.replace(/\/\* results \*\/\s*\[\]/, JSON.stringify(entries)),
+  template
+    .replace(/\/\* originals \*\/\s*\[\]/, () =>
+      JSON.stringify(originals).replaceAll("<", "\\u003c"),
+    )
+    .replace(/\/\* results \*\/\s*\[\]/, JSON.stringify(entries)),
 );
 console.log(entries.length, "comparisons in out/atlas/index.html");

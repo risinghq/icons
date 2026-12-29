@@ -1,10 +1,21 @@
-import { tile, shadow, gradient, type Icon } from "../../src/art";
-import { radial, place, face } from "../../src/parts";
+import {
+  ellipse,
+  fill,
+  group,
+  icon,
+  linear,
+  move,
+  path,
+  repeat,
+  shadow,
+  tile,
+} from "../../src/drawing";
+import { face } from "../../src/parts";
 
-export default ((detail) => {
-  const ray = '<path fill="url(#sun)" d="M35 26L45 10Q50 2 55 10L65 26Z"/>';
-  const body =
-    radial(detail === "small" ? 6 : 8, ray) + '<circle cx="50" cy="50" r="31" fill="#ffcd49"/>';
-  const sun = gradient("sun", "#ff9352", "#ffcd49") + (detail === "small" ? body : shadow(body));
-  return tile(place(sun + face(detail), 50, 50, 1, -12), "#5030a2", "#200f51");
-}) satisfies Icon;
+const ray = fill(path("M35 26L45 10Q50 2 55 10L65 26Z"), linear("#ff9352", "#ffcd49"));
+
+export default icon(({ px }) => {
+  const sun = group(repeat(px <= 32 ? 6 : 8, ray), fill(ellipse(50, 50, 31), "#ffcd49"));
+  const mascot = group(px <= 32 ? sun : shadow(sun), face(px));
+  return tile(move(mascot, { angle: -12 }), { background: linear("#5030a2", "#200f51") });
+});

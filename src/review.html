@@ -17,6 +17,7 @@
   </main>
   <script>
     const entries = /* results */ [];
+    const originals = /* originals */ [];
     const select = document.querySelector("select");
     const slider = document.querySelector("input");
     const gallery = document.querySelector("section");
@@ -33,10 +34,10 @@
       document.querySelector("nav").classList.toggle("original", group === "originals");
       gallery.innerHTML =
         group === "originals"
-          ? ["bloom", "spark", "mist"]
+          ? originals
               .map(
                 (name) =>
-                  `<a class="sample" href="${name}.svg" download><img src="${name}.svg" alt="${name}">Save ${name}.svg</a>`,
+                  `<a class="sample" href="${encodeURIComponent(name)}.svg" download><img src="${encodeURIComponent(name)}.svg" alt="${encodeURIComponent(name)}">Save ${encodeURIComponent(name)}.svg</a>`,
               )
               .join("")
           : entries
@@ -59,6 +60,7 @@
       select.add(new Option("Sheet " + group + " · " + count + " traced", group));
     }
 
+    if (location.hash === "#originals") select.value = "originals";
     select.onchange = choose;
     slider.oninput = blend;
     choose();
