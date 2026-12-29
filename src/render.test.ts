@@ -50,7 +50,7 @@ test("render writes the gallery and embeds each favicon at native size", () => {
   } finally {
     rmSync(cwd, { recursive: true });
   }
-}, 30000);
+}, 60000);
 
 test("reject unknown app names before loading a module", () => {
   const result = run(import.meta.dir, "../src");

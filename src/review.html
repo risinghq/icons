@@ -15,6 +15,7 @@
     </nav>
     <section></section>
   </main>
+  <script src="downloads.js"></script>
   <script>
     const entries = /* results */ [];
     const originals = /* originals */ [];
@@ -27,6 +28,19 @@
     <header><strong>${id}</strong><span>RGB error ${error.toFixed(2)}</span><a href="${id}.svg" download>Save SVG</a></header>
     <div class="strip" style="--image:url('${id}.png')"><div class="mix"></div></div>
   </article>`;
+    }
+
+    const urls = new Map();
+    function prepareDownloads() {
+      for (const link of gallery.querySelectorAll("a[download]")) {
+        const name = decodeURIComponent(link.getAttribute("href"));
+        if (!urls.has(name)) {
+          const svg = new Blob([drawings[name]], { type: "image/svg+xml" });
+          urls.set(name, URL.createObjectURL(svg));
+        }
+        link.download = name;
+        link.href = urls.get(name);
+      }
     }
 
     function choose() {
@@ -44,6 +58,7 @@
               .filter((item) => item.group === group)
               .map(row)
               .join("");
+      prepareDownloads();
       window.scrollTo(0, 0);
     }
 
@@ -53,14 +68,15 @@
     }
 
     select.add(new Option("Hand drawn", "recipes"));
+    select.add(new Option("Sheet 7 · drawn marks", "marks"));
     select.add(new Option("New designs", "originals"));
     for (const group of new Set(entries.map((item) => item.group))) {
-      if (group === "recipes") continue;
+      if (group === "recipes" || group === "marks") continue;
       const count = entries.filter((item) => item.group === group).length;
       select.add(new Option("Sheet " + group + " · " + count + " traced", group));
     }
 
-    if (location.hash === "#originals") select.value = "originals";
+    if (["#originals", "#marks"].includes(location.hash)) select.value = location.hash.slice(1);
     select.onchange = choose;
     slider.oninput = blend;
     choose();

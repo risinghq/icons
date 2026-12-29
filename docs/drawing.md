@@ -25,6 +25,31 @@ export default icon(({ px }) => {
 [Doze](../apps/doze/icon.ts) adds a face and rotates the group. Each passes
 the actual pixel width to the same function. At 16 px it drops one ripple.
 
+## Draw a monochrome mark
+
+[Wreath](../apps/wreath/icon.ts) and [Windmill](../apps/windmill/icon.ts)
+use the same pointed oval. Change the length, width, angle and placement
+of a pair of leaves, then repeat the pair around the center.
+
+The [mark helpers](../src/marks.ts) place the origin at the center.
+The default span of 92 units matches the square crops on sheet 7.
+Pass a different span as the second argument to `mark` to adjust the margin.
+Use `turn` to rotate one part and `orbit` to distribute copies.
+
+```ts
+import { fill, move } from "../../src/drawing";
+import { lens, mark, orbit } from "../../src/marks";
+
+export default mark((ink, px) => {
+  const leaf = fill(lens(28, 14), ink);
+  return orbit(px <= 16 ? 5 : 7, move(leaf, { y: -21 }));
+});
+```
+
+Exports use dark ink by default. Call the recipe with `{ px, ink: "#ddd" }`
+to reuse the same geometry on a dark background. The sheet 7 comparison
+uses this light version for its SVG downloads.
+
 ## Compose the drawing
 
 Use the [drawing functions](../src/drawing.ts) on a 100 × 100 canvas.

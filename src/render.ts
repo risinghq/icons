@@ -34,18 +34,25 @@ function sample(png: Buffer, x: number, y: number, size: number) {
 }
 
 async function row(name: string, index: number) {
-  const frames = await render(name);
+  const draw = await loadIcon(name);
+  const frames = await exportSet("out/" + name, draw);
   const large = await Bun.file(`out/${name}/icon-512.png`).bytes();
   const scaled = raster(await Bun.file(`out/${name}/favicon.svg`).text(), 16);
-  const onBackground = (x: number) =>
+  const onBackground = (x: number, frames: Map<number, Buffer>, scaled: Buffer) =>
     sample(frames.get(16)!, x + 32, 100, 16) +
     sample(scaled, x + 78, 100, 16) +
     sample(frames.get(32)!, x + 124, 92, 32) +
     sample(frames.get(48)!, x + 184, 84, 48);
 
+  const light = draw(32, "#ddd");
+  const inverted = new Map(
+    [...frames.keys()].map((size) => [size, raster(draw(size, "#ddd"), size)]),
+  );
+  const small = raster(light, 16);
+
   return `<g transform="translate(0 ${index * 216})">
     ${sample(Buffer.from(large), 28, 28, 160)}
-    ${onBackground(200)}${onBackground(460)}
+    ${onBackground(200, frames, scaled)}${onBackground(460, inverted, small)}
   </g>`;
 }
 

@@ -12,7 +12,9 @@ Open `out/preview.png` at 100% zoom. Each row shows the design at 160 pixels,
 then four samples on each background. Compare the native 16 px drawing with
 the SVG scaled to 16 px, followed by the 32 and 48 px drawings.
 
-![Fifteen drawings at app and tab sizes](docs/preview.png)
+The dark panel uses light ink for monochrome marks.
+
+![Drawings at app and tab sizes](docs/preview.png)
 
 [Draw an icon](docs/drawing.md) with repeated shapes, mirrored details and faces.
 [Trace and compare](docs/comparison.md) a new sketch or review the 17 reference sheets.
