@@ -6,21 +6,23 @@ const apps = new Bun.Glob("*/icon.ts").scanSync({ cwd: import.meta.dir + "/../ap
 const names = Array.from(apps, (path) => path.split("/")[0]).sort();
 const sizes = [16, 32, 48, 180, 192, 512, 1024];
 
-function raster(source: string) {
-  return new Resvg(source).render().asPng();
+function raster(source: string, size: number) {
+  return new Resvg(source, { fitTo: { mode: "width", value: size } }).render().asPng();
 }
 
 async function render(name: string) {
   const icon: Icon = (await import(`../apps/${name}/icon.ts`)).default;
   const folder = "out/" + name;
-  const small = icon("small");
-  const full = icon("full");
-  await Bun.write(folder + "/favicon.svg", svg(small, 32));
-  await Bun.write(folder + "/icon.svg", svg(full, 1024));
+  return exportSet(folder, svg(icon("small"), 32), svg(icon("full"), 1024));
+}
+
+async function exportSet(folder: string, small: string, full: string) {
+  await Bun.write(folder + "/favicon.svg", small);
+  await Bun.write(folder + "/icon.svg", full);
 
   const frames = new Map<number, Buffer>();
   for (const size of sizes) {
-    const png = raster(svg(size <= 32 ? small : full, size));
+    const png = raster(size <= 32 ? small : full, size);
     if (size <= 48) frames.set(size, png);
     const file = size === 180 ? "apple-touch-icon" : `icon-${size}`;
     await Bun.write(`${folder}/${file}.png`, png);
@@ -56,12 +58,17 @@ async function gallery() {
     <rect x="460" width="260" height="100%" fill="#1c1c20"/>
     ${rows.join("")}
   </svg>`;
-  await Bun.write("out/preview.png", raster(sheet));
+  await Bun.write("out/preview.png", raster(sheet, 720));
 }
 
 const target = process.argv[2];
 if (!target) await gallery();
-else if (names.includes(target)) await render(target);
+else if (target.endsWith(".svg")) {
+  const drawing = await Bun.file(target).text();
+  const image = new Resvg(drawing);
+  if (image.width !== image.height) throw new Error("An icon needs a square SVG canvas");
+  await exportSet("out/imported", drawing, drawing);
+} else if (names.includes(target)) await render(target);
 else {
   console.error("Choose an app from " + names.join(", "));
   process.exitCode = 1;

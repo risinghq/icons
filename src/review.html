@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Icon comparisons</title>
+  <link rel="stylesheet" href="review.css" />
+  <main>
+    <nav>
+      <h1>Icon comparisons</h1>
+      <select aria-label="Collection"></select>
+      <label>Overlay <input type="range" value="50" /><output>50%</output></label>
+      <div class="labels">
+        <span>Reference</span><span>Render</span><span>Overlay</span><span>Difference ×4</span>
+      </div>
+    </nav>
+    <section></section>
+  </main>
+  <script>
+    const entries = /* results */ [];
+    const select = document.querySelector("select");
+    const slider = document.querySelector("input");
+    const gallery = document.querySelector("section");
+
+    function row({ id, error }) {
+      return `<article>
+    <header><strong>${id}</strong><span>RGB error ${error.toFixed(2)}</span><a href="${id}.svg" download>Save SVG</a></header>
+    <div class="strip" style="--image:url('${id}.png')"><div class="mix"></div></div>
+  </article>`;
+    }
+
+    function choose() {
+      const group = select.value;
+      document.querySelector("nav").classList.toggle("original", group === "originals");
+      gallery.innerHTML =
+        group === "originals"
+          ? ["bloom", "spark", "mist"]
+              .map(
+                (name) =>
+                  `<a class="sample" href="${name}.svg" download><img src="${name}.svg" alt="${name}">Save ${name}.svg</a>`,
+              )
+              .join("")
+          : entries
+              .filter((item) => item.group === group)
+              .map(row)
+              .join("");
+      window.scrollTo(0, 0);
+    }
+
+    function blend() {
+      gallery.style.setProperty("--mix", slider.value / 100);
+      document.querySelector("output").value = slider.value + "%";
+    }
+
+    select.add(new Option("Hand drawn", "recipes"));
+    select.add(new Option("New designs", "originals"));
+    for (const group of new Set(entries.map((item) => item.group))) {
+      if (group === "recipes") continue;
+      const count = entries.filter((item) => item.group === group).length;
+      select.add(new Option("Sheet " + group + " · " + count + " traced", group));
+    }
+
+    select.onchange = choose;
+    slider.oninput = blend;
+    choose();
+    blend();
+  </script>
+</html>

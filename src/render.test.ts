@@ -32,7 +32,17 @@ test("render writes the gallery and embeds each favicon at native size", () => {
     const preview = readFileSync(join(cwd, "out/preview.png"));
     expect(preview.readUInt32BE(16)).toBe(720);
 
-    for (const name of ["bee", "bird", "stamp", "star"]) {
+    for (const name of [
+      "bee",
+      "bird",
+      "bloom",
+      "mist",
+      "pond",
+      "spark",
+      "stamp",
+      "star",
+      "stride",
+    ]) {
       const folder = join(cwd, "out", name);
       checkFrames(folder);
       const touch = readFileSync(join(folder, "apple-touch-icon.png"));
@@ -41,7 +51,7 @@ test("render writes the gallery and embeds each favicon at native size", () => {
   } finally {
     rmSync(cwd, { recursive: true });
   }
-});
+}, 30000);
 
 test("reject unknown app names before loading a module", () => {
   const result = run(import.meta.dir, "../src");

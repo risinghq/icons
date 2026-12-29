@@ -1,0 +1,49 @@
+import { test, expect } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import sharp from "sharp";
+import { svg } from "./art";
+import { compare, size } from "./compare";
+
+test("the overlay averages two images and the difference amplifies channel errors", async () => {
+  const source = await sharp({
+    create: { width: size, height: size, channels: 3, background: "#141414" },
+  })
+    .png()
+    .toBuffer();
+  const drawing = svg('<rect width="100" height="100" fill="#323232"/>', size);
+  const { strip, error } = await compare(source, drawing, "white");
+  expect(error).toBe(30);
+  const data = await sharp(strip).removeAlpha().raw().toBuffer();
+  expect([0, 1, 2, 3].map((index) => data[index * size * 3])).toEqual([20, 50, 35, 120]);
+});
+
+test("a new mark can be traced, exported and compared", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "trace-"));
+  function run(command: string, ...args: string[]) {
+    const result = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, command + ".ts"), ...args],
+      { cwd },
+    );
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+  }
+
+  try {
+    const source = svg(
+      '<rect width="100" height="100" fill="white"/><circle cx="50" cy="50" r="30" fill="black"/>',
+      192,
+    );
+    await sharp(Buffer.from(source)).png().toFile(join(cwd, "dot.png"));
+    run("trace", "dot.png", "mono");
+    run("render", "out/trace.svg");
+    run("compare", "dot.png", "out/trace.svg");
+    const icon = await sharp(join(cwd, "out/imported/icon-16.png")).ensureAlpha().raw().toBuffer();
+    expect(icon[3]).toBe(0);
+    expect(icon[(8 * 16 + 8) * 4 + 3]).toBe(255);
+    const proof = await sharp(join(cwd, "out/comparison.png")).metadata();
+    expect(proof.width).toBe(size * 4);
+  } finally {
+    rmSync(cwd, { recursive: true });
+  }
+});
