@@ -21,6 +21,13 @@ for await (const { id, sheet, source, format } of crops(folder)) {
 }
 
 await Bun.write("out/atlas/results.json", JSON.stringify(entries, null, 2));
+// Local file links can navigate instead of downloading in Chromium.
+const downloads: Record<string, string> = {};
+for (const id of [...originals, ...entries.map((entry) => entry.id)]) {
+  downloads[id + ".svg"] = await Bun.file("out/atlas/" + id + ".svg").text();
+}
+await Bun.write("out/atlas/downloads.js", "const drawings = " + JSON.stringify(downloads) + ";");
+
 const template = await Bun.file(import.meta.dir + "/review.html").text();
 await Bun.write("out/atlas/review.css", Bun.file(import.meta.dir + "/review.css"));
 await Bun.write(
