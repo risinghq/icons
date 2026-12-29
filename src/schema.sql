@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS accounts (
+  username TEXT PRIMARY KEY,
+  verifier TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  digest TEXT PRIMARY KEY,
+  username TEXT NOT NULL REFERENCES accounts(username) ON DELETE CASCADE,
+  expires INTEGER NOT NULL
+);
