@@ -50,6 +50,18 @@ Exports use dark ink by default. Call the recipe with `{ px, ink: "#ddd" }`
 to reuse the same geometry on a dark background. The sheet 7 comparison
 uses this light version for its SVG downloads.
 
+## Compose a character scene
+
+Use the [character parts](../src/characters.ts) to position expressions,
+speech bubbles and accessories. `place` rotates and scales around a part's
+local origin before moving it. The origin of an expression sits between
+the eyes.
+
+`scene` maps a 192 × 192 reference square onto the canvas. Its second
+argument gives the center x, center y and width to use through 32 px.
+[Typing](../apps/typing/icon.ts) keeps just the message bubble at that
+size. [Crew](../apps/crew/icon.ts) enlarges the main character's smile.
+
 ## Compose the drawing
 
 Use the [drawing functions](../src/drawing.ts) on a 100 × 100 canvas.

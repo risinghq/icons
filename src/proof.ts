@@ -8,10 +8,12 @@ export async function writeProofs(folder: string) {
   const backgrounds: Record<number, string> = {
     2: "#041e04",
     4: "#000000",
-    7: "#101010",
     5: "#123907",
+    7: "#101010",
+    13: "#000000",
     16: "#242424",
   };
+  const groups: Record<number, string> = { 7: "marks", 13: "characters" };
   const strips: Buffer[] = [];
   for await (const { source, sheet, recipe: name } of crops(
     folder,
@@ -25,7 +27,7 @@ export async function writeProofs(folder: string) {
     await Bun.write("out/atlas/" + name + ".svg", drawing);
     entries.push({
       id: name,
-      group: sheet === 7 ? "marks" : "recipes",
+      group: groups[sheet] ?? "recipes",
       error: Number(error.toFixed(2)),
     });
     console.log(name, error.toFixed(2));

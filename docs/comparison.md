@@ -39,8 +39,9 @@ definitions](../src/sheets.ts) use coordinates normalized to a 600-pixel
 sheet width. The original files stay outside the repository.
 
 Open `out/atlas/index.html` in a browser. Choose Hand drawn for the
-six individual studies or Sheet 7 · drawn marks for the 20 monochrome
-recipes. The traced version of sheet 7 follows the same order. Choose
+six individual studies, Sheet 7 · drawn marks for the 20 monochrome
+recipes or Sheet 13 · characters for the nine scenes. The traced sheets
+follow the same order as the drawings. Choose
 New designs to see drawings without a reference. Move Overlay from 0%
 (reference) to 100% (render). Save any SVG or render one by its sheet and
 position, for example `bun run render out/atlas/10-102.svg`.
