@@ -4,33 +4,43 @@ import { crops, recipes } from "./sheets";
 import { loadIcon } from "./catalog";
 
 export async function writeProofs(folder: string) {
-  const entries = [];
+  const entries: { id: string; source?: string; group: string; error: number }[] = [];
   const backgrounds: Record<number, string> = {
     2: "#041e04",
     4: "#000000",
     5: "#123907",
     7: "#101010",
+    11: "#9949f5",
+    15: "#282828",
+    17: "#f1f1f1",
     13: "#000000",
     16: "#242424",
   };
-  const groups: Record<number, string> = { 7: "marks", 13: "characters" };
+  const groups: Record<number, string> = {
+    7: "marks",
+    11: "stickers",
+    13: "characters",
+    15: "relief",
+    17: "actions",
+  };
   const strips: Buffer[] = [];
-  for await (const { source, sheet, recipe: name } of crops(
+  for await (const { source, sheet, recipe: id } of crops(
     folder,
     Object.keys(recipes).map(Number),
   )) {
-    if (!name) continue;
-    const drawing = (await loadIcon(name))(1024, sheet === 7 ? "#dddddd" : undefined);
-    const background = backgrounds[sheet] ?? "#bdbdbd";
+    if (!id) continue;
+    const drawing = (await loadIcon(id))(1024, sheet === 7 ? "#dddddd" : undefined);
+    const background =
+      id.endsWith("-menu") && id !== "row-up-menu" ? "white" : (backgrounds[sheet] ?? "#bdbdbd");
     const { strip, error } = await compare(source, drawing, background);
-    await Bun.write("out/atlas/" + name + ".png", strip);
-    await Bun.write("out/atlas/" + name + ".svg", drawing);
+    await Bun.write("out/atlas/" + id + ".png", strip);
+    await Bun.write("out/atlas/" + id + ".svg", drawing);
     entries.push({
-      id: name,
+      id,
       group: groups[sheet] ?? "recipes",
       error: Number(error.toFixed(2)),
     });
-    console.log(name, error.toFixed(2));
+    console.log(id, error.toFixed(2));
     strips.push(strip);
   }
 

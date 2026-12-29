@@ -14,6 +14,9 @@ the SVG scaled to 16 px, followed by the 32 and 48 px drawings.
 
 The dark panel uses light ink for monochrome marks.
 
+[Reuse a drawing](docs/drawing.md#reuse-an-existing-drawing) or download
+editable color layers for any position in the reference sheets.
+
 ![Drawings at app and tab sizes](docs/preview.png)
 
 [Draw an icon](docs/drawing.md) with repeated shapes, mirrored details and faces.

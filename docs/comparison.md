@@ -8,7 +8,8 @@ bun run render out/trace.svg
 ```
 
 Substitute any square PNG or JPEG for the first image. The trace writes
-SVG paths to `out/trace.svg`. Each run replaces the previous trace.
+SVG paths to `out/trace.svg` and editable layers to `out/trace.json`.
+Each run replaces both files.
 Rendering a square SVG writes the same drawing at every size in
 `out/imported/`. Supply your own square SVG to skip tracing.
 
@@ -38,13 +39,29 @@ Run this where the original 17 numbered files are available. [The crop
 definitions](../src/sheets.ts) use coordinates normalized to a 600-pixel
 sheet width. The original files stay outside the repository.
 
-Open `out/atlas/index.html` in a browser. Choose Hand drawn for the
-six individual studies, Sheet 7 · drawn marks for the 20 monochrome
-recipes or Sheet 13 · characters for the nine scenes. The traced sheets
-follow the same order as the drawings. Choose
-New designs to see drawings without a reference. Move Overlay from 0%
-(reference) to 100% (render). Save any SVG or render one by its sheet and
-position, for example `bun run render out/atlas/10-102.svg`.
+Open `out/atlas/index.html`. The 17 traced collections cover every
+position. Six other collections compare 63 named recipes with the same
+source crops. New designs contains the remaining recipes.
+
+| Collection              | What to check                                                 |
+| ----------------------- | ------------------------------------------------------------- |
+| Hand drawn              | The six individual studies on sheets 1, 2, 4, 5, 8 and 16     |
+| Sheet 7 · drawn marks   | Petal spacing and open centers                                |
+| Sheet 11 · stickers     | Rounded white borders around overlapping shapes               |
+| Sheet 13 · characters   | Expression, pose and the color of overlaps                    |
+| Sheet 15 · shaded icons | Highlight direction, shadow depth and soft edges              |
+| Sheet 17 · actions      | Row and column direction, menu stroke weight and cell shading |
+
+Move Overlay from 0% (reference) to 100% (render). Save SVG gives you the
+drawing shown in that row. On traced sheets, Layers downloads the editable
+palette and paths. When a larger copy exists, its sheet and position appear
+beside Layers. For example, `bun run render 10-102` uses 14-37.
+To work with the original small crop, run
+`bun run render out/atlas/10-102.json`.
+
+Run `bun run audit` after building the atlas. It checks that all the shared
+sources exist and that each layer file reproduces its own SVG trace at
+192 px. The trace itself can differ from the original.
 
 The 264 positions include repeated designs. The RGB error in
 `out/atlas/results.json` averages the absolute differences across all

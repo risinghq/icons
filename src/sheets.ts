@@ -42,11 +42,14 @@ const grids: Grid[] = [
   [15, 126, 122, 139, 3, 2, 174, 176],
   [16, 300, 234.5, 265],
   [17, 120, 116, 27, 2, 4, 78, 74, "mono"],
-  [17, 352, 112, 18, 1, 2, 0, 35, "mono"],
-  [17, 352, 196, 18, 1, 4, 0, 35.5, "mono"],
-  [17, 352, 352, 18, 1, 2, 0, 36, "mono"],
+  [17, 353, 111, 18, 1, 2, 0, 36, "mono"],
+  [17, 353, 196, 18, 1, 4, 0, 35.5, "mono"],
+  [17, 353, 352, 18, 1, 2, 0, 35, "mono"],
   [17, 33, 420, 28, 1, 1, 0, 0, "mark"],
 ];
+export const positions = grids.flatMap(([sheet, , , , columns = 1, rows = 1]) =>
+  Array<number>(columns * rows).fill(sheet),
+);
 const marks = [
   "floret",
   "prism",
@@ -76,8 +79,29 @@ export const recipes: Record<number, string[]> = {
   5: ["pond"],
   7: marks,
   8: ["bird"],
+  11: ["banter", "pennant", "pocket", "tags", "hotline"],
   13: ["wallet", "crew", "chatter", "approved", "shelter", "typing", "duet", "dialogue", "credit"],
+  15: ["hash", "memo", "ribbon", "notify", "sand", "voices"],
   16: ["stride"],
+  17: [
+    "add-row",
+    "add-column",
+    "remove-row",
+    "remove-column",
+    "row-up",
+    "row-down",
+    "options",
+    "borders",
+    "add-row-menu",
+    "add-column-menu",
+    "row-up-menu",
+    "row-down-menu",
+    "column-left-menu",
+    "column-right-menu",
+    "remove-row-menu",
+    "remove-column-menu",
+    "quartet",
+  ],
 };
 
 export async function* crops(folder: string, selection?: number[]) {

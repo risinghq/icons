@@ -1,5 +1,8 @@
 import { Resvg } from "@resvg/resvg-js";
 import { loadIcon, names } from "./catalog";
+import { artwork } from "./layers";
+import { renderIcon } from "./svg";
+import { sourceFor } from "./sources";
 import { ico } from "./ico";
 
 const sizes = [16, 32, 48, 180, 192, 512, 1024];
@@ -68,7 +71,11 @@ async function gallery() {
 
 const target = process.argv[2];
 if (!target) await gallery();
-else if (target.endsWith(".svg")) {
+else if (target.endsWith(".json") || /^\d+-\d+$/.test(target)) {
+  const file = target.endsWith(".json") ? target : "out/atlas/" + sourceFor(target) + ".json";
+  const drawing = artwork(await Bun.file(file).json());
+  await exportSet("out/imported", (px) => renderIcon(target, () => drawing, px));
+} else if (target.endsWith(".svg")) {
   const drawing = await Bun.file(target).text();
   const image = new Resvg(drawing);
   if (image.width !== image.height) throw new Error("An icon needs a square SVG canvas");
