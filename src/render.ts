@@ -1,3 +1,4 @@
+import { design } from "./study";
 import { Resvg } from "@resvg/resvg-js";
 import { loadIcon, names } from "./catalog";
 import { artwork } from "./layers";
@@ -73,8 +74,10 @@ const target = process.argv[2];
 if (!target) await gallery();
 else if (target.endsWith(".json") || /^\d+-\d+$/.test(target)) {
   const file = target.endsWith(".json") ? target : "out/atlas/" + sourceFor(target) + ".json";
-  const drawing = artwork(await Bun.file(file).json());
-  await exportSet("out/imported", (px) => renderIcon(target, () => drawing, px));
+  const data = await Bun.file(file).json();
+  const drawing = data.family ? undefined : artwork(data);
+  const recipe = drawing ? () => drawing : design(data);
+  await exportSet("out/imported", (px) => renderIcon(target, recipe, px));
 } else if (target.endsWith(".svg")) {
   const drawing = await Bun.file(target).text();
   const image = new Resvg(drawing);

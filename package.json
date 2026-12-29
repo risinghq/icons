@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "studio": "bun src/build-studio.ts",
     "audit": "bun src/audit.ts",
     "atlas": "bun src/atlas.ts",
     "trace": "bun src/trace.ts",
@@ -11,6 +12,7 @@
     "check": "tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && bun test"
   },
   "dependencies": {
+    "@fontsource-variable/inter": "^6.0.1",
     "@neplex/vectorizer": "^0.1.0",
     "@resvg/resvg-js": "^2.6.2",
     "sharp": "^0.35.6"

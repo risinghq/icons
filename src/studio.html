@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Icon studio · Rising</title>
+    <style>
+      /*styles*/
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>
+        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+          <rect width="24" height="24" rx="7" fill="#5741df" />
+          <path fill="white" d="M12 2Q13 11 22 12Q13 13 12 22Q11 13 2 12Q11 11 12 2" /></svg
+        >Icon studio
+      </h1>
+      <nav aria-label="Families"></nav>
+    </header>
+    <main>
+      <section aria-label="Contact sheet">
+        <div class="bar">
+          <h2 id="title"></h2>
+          <span>30 directions</span><button id="back" hidden>Back</button
+          ><button id="vary">Vary selection</button>
+        </div>
+        <div class="sheet"></div>
+      </section>
+      <aside aria-label="Edit direction">
+        <div class="bar">
+          <h2 id="name"></h2>
+          <button id="reset">Reset</button><a id="save" download>SVG</a
+          ><button id="favicon">Save ICO</button>
+        </div>
+        <div class="proof">
+          <img id="hero" width="140" height="140" alt="Selected design" />
+          <div class="tabs"></div>
+        </div>
+        <div class="sizes"></div>
+        <div class="optics">
+          <label><input type="checkbox" id="auto" /> Small-size corrections</label>
+          <output id="report"></output>
+        </div>
+        <div class="tools">
+          <label>Motif<select id="variant"></select></label>
+          <label>Finish<select id="finish"></select></label>
+          <div class="colors"></div>
+          <div class="sliders"></div>
+          <div class="files">
+            <label class="open">Open recipe<input type="file" accept=".json" id="open" /></label
+            ><a id="recipe" download>Save recipe</a>
+          </div>
+          <output id="error" role="alert"></output>
+        </div>
+      </aside>
+    </main>
+    <script>
+      /*client*/
+    </script>
+  </body>
+</html>
