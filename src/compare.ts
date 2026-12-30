@@ -127,8 +127,7 @@ function inkMask(data: Buffer, ink: string, tolerance: number) {
   return mask;
 }
 
-export function measureInkComponents(data: Buffer, ink: string, tolerance: number): InkComponents {
-  const mask = inkMask(data, ink, tolerance);
+export function measureMaskComponents(mask: Uint8Array): InkComponents {
   const labels = new Int32Array(mask.length).fill(-1);
   const components: InkComponent[] = [];
   const totals: { x: number; y: number }[] = [];
@@ -192,6 +191,10 @@ export function measureInkComponents(data: Buffer, ink: string, tolerance: numbe
   return { mask, labels, components };
 }
 
+export function measureInkComponents(data: Buffer, ink: string, tolerance: number): InkComponents {
+  return measureMaskComponents(inkMask(data, ink, tolerance));
+}
+
 function measureInk(data: Buffer, ink: string, tolerance: number) {
   const mask = inkMask(data, ink, tolerance);
   let count = 0;
@@ -246,7 +249,7 @@ export function centralInkMeasurement(measured: InkComponents) {
   };
 }
 
-function centralInkMask(measured: InkComponents) {
+export function centralInkMask(measured: InkComponents) {
   const central = new Set(centralInkComponents(measured).map((part) => part.label));
   if (!central.size) return undefined;
   const mask = new Uint8Array(measured.mask.length);
@@ -355,6 +358,32 @@ function contourDifference(original: Uint8Array, result: Uint8Array) {
   };
 }
 
+export function compareMasks(original: Uint8Array, result: Uint8Array) {
+  let intersection = 0;
+  let union = 0;
+  for (let pixel = 0; pixel < original.length; pixel++) {
+    const before = Boolean(original[pixel]);
+    const after = Boolean(result[pixel]);
+    if (before && after) intersection++;
+    if (before || after) union++;
+  }
+  return {
+    intersection,
+    union,
+    iou: union ? intersection / union : 1,
+    contour: contourDifference(original, result),
+  };
+}
+
+export function dilateMask(mask: Uint8Array, radius: number) {
+  if (!Number.isFinite(radius) || radius < 0) throw new Error("mask radius must not be negative");
+  const distance = distanceField(mask);
+  const dilated = new Uint8Array(mask.length);
+  for (let pixel = 0; pixel < mask.length; pixel++)
+    dilated[pixel] = distance[pixel] <= radius ? 1 : 0;
+  return dilated;
+}
+
 export function analyzeInk(original: Buffer, result: Buffer, ink: string, tolerance = 64) {
   const match = inkMatch(original, result, ink, tolerance);
   const referenceMeasured = measureInkComponents(original, ink, tolerance);
@@ -364,11 +393,7 @@ export function analyzeInk(original: Buffer, result: Buffer, ink: string, tolera
   const empty = new Uint8Array(size * size);
   const central =
     beforeCentral || afterCentral
-      ? inkDifference(beforeCentral ?? empty, afterCentral ?? empty)
-      : undefined;
-  const contour =
-    beforeCentral || afterCentral
-      ? contourDifference(beforeCentral ?? empty, afterCentral ?? empty)
+      ? compareMasks(beforeCentral ?? empty, afterCentral ?? empty)
       : undefined;
 
   return {
@@ -376,7 +401,6 @@ export function analyzeInk(original: Buffer, result: Buffer, ink: string, tolera
     referenceMeasured,
     renderMeasured,
     central,
-    contour,
   };
 }
 
@@ -389,7 +413,7 @@ export async function compareInk(
 ) {
   const { original, result } = await rasters(reference, drawing, background);
   const analysis = analyzeInk(original, result, ink, tolerance);
-  const { match, referenceMeasured, renderMeasured, central, contour } = analysis;
+  const { match, referenceMeasured, renderMeasured, central } = analysis;
   const panels = [
     inkPanel(match.before.mask),
     inkPanel(match.after.mask),
@@ -409,7 +433,7 @@ export async function compareInk(
     union: match.difference.union,
     iou: match.difference.iou,
     centralIou: central?.iou,
-    centralContour: contour,
+    centralContour: central?.contour,
   };
 }
 

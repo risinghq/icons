@@ -1,12 +1,27 @@
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { analyzeInk, centralInkMeasurement, pixels, renderPixels, rgbError } from "./compare";
+import {
+  analyzeInk,
+  centralInkMask,
+  centralInkMeasurement,
+  compareMasks,
+  dilateMask,
+  measureMaskComponents,
+  pixels,
+  renderPixels,
+  rgbError,
+  size,
+} from "./compare";
 import type { Drawing } from "./drawing";
 import { artwork, sceneLayers, type Layers } from "./layers";
 import { sheets } from "./library";
 import { proofReference } from "./proof-image";
 import { proofSheets } from "./proof-store";
 import { renderIcon } from "./svg";
+
+// Four proof pixels is about two canvas units: enough for raster drift,
+// but not neighboring materials.
+const referenceSearchPixels = 4;
 
 type Entry = { id: string; master: Layers; proof: string };
 
@@ -15,6 +30,7 @@ type AuditRow = {
   ink: string;
   defect: number;
   rgbError: number;
+  materialError: number | null;
   overlap: number;
   contourMean: number | null;
   contourP90: number | null;
@@ -51,6 +67,44 @@ function paintMaterials(node: Drawing, palette: readonly string[], inks = new Se
   return inks;
 }
 
+function maskMeasurement(mask: Uint8Array) {
+  const parts = measureMaskComponents(mask).components.filter((part) => part.count >= 8);
+  return {
+    parts: parts.length,
+    coverage: parts.reduce((total, part) => total + part.count, 0) / (size * size),
+  };
+}
+
+function maskedRgbError(original: Buffer, rendered: Buffer, mask: Uint8Array) {
+  let total = 0;
+  let count = 0;
+  for (let pixel = 0; pixel < mask.length; pixel++) {
+    if (!mask[pixel]) continue;
+    count++;
+    for (let channel = 0; channel < 3; channel++)
+      total += Math.abs(original[pixel * 3 + channel] - rendered[pixel * 3 + channel]);
+  }
+  return count ? total / (count * 3) : null;
+}
+
+function localizedInkMasks(analysis: ReturnType<typeof analyzeInk>) {
+  const beforeMask = centralInkMask(analysis.referenceMeasured);
+  const afterMask = centralInkMask(analysis.renderMeasured);
+  if (!beforeMask && !afterMask) return undefined;
+  const empty = new Uint8Array(size * size);
+  const render = afterMask ?? empty;
+  let reference = beforeMask ?? empty;
+
+  if (beforeMask && afterMask) {
+    const neighborhood = dilateMask(afterMask, referenceSearchPixels);
+    reference = new Uint8Array(size * size);
+    for (let pixel = 0; pixel < reference.length; pixel++)
+      reference[pixel] = beforeMask[pixel] && neighborhood[pixel] ? 1 : 0;
+  }
+
+  return { reference, render };
+}
+
 function inkCoverage(analysis: ReturnType<typeof analyzeInk>) {
   return Math.max(analysis.match.before.stats.coverage, analysis.match.after.stats.coverage);
 }
@@ -85,32 +139,37 @@ async function auditEntry({ id, master, proof }: Entry) {
   for (const ink of paintMaterials(scene.drawing, scene.palette)) {
     const selected = adaptiveInkAnalysis(original, rendered, ink);
     const analysis = selected.analysis;
-    if (analysis.central === undefined) continue;
-    const before = centralInkMeasurement(analysis.referenceMeasured);
-    const after = centralInkMeasurement(analysis.renderMeasured);
+    const masks = localizedInkMasks(analysis);
+    if (!masks) continue;
+    const before = maskMeasurement(masks.reference);
+    const after = maskMeasurement(masks.render);
     if (Math.max(before.coverage, after.coverage) < 0.002) continue;
+    const beforeCentral = centralInkMeasurement(analysis.referenceMeasured);
+    const afterCentral = centralInkMeasurement(analysis.renderMeasured);
     const beforeTotal = analysis.match.before.stats.coverage;
     const afterTotal = analysis.match.after.stats.coverage;
     if (
       beforeTotal > 0.2 &&
       afterTotal > 0.2 &&
-      before.coverage / beforeTotal < 0.1 &&
-      after.coverage / afterTotal < 0.1
+      beforeCentral.coverage / beforeTotal < 0.1 &&
+      afterCentral.coverage / afterTotal < 0.1
     )
       continue;
 
-    const overlap = analysis.central.iou;
-    const contourMean = analysis.contour?.mean ?? null;
+    const comparison = compareMasks(masks.reference, masks.render);
+    const overlap = comparison.iou;
+    const contourMean = comparison.contour?.mean ?? null;
     const contourRank = contourMean ?? 5;
     rows.push({
       id,
       ink,
       defect: contourRank + 5 * (1 - overlap),
       rgbError: error,
+      materialError: maskedRgbError(original, rendered, masks.render),
       overlap,
       contourMean,
-      contourP90: analysis.contour?.p90 ?? null,
-      contourMax: analysis.contour?.max ?? null,
+      contourP90: comparison.contour?.p90 ?? null,
+      contourMax: comparison.contour?.max ?? null,
       tolerance: selected.tolerance,
       referenceCoverage: before.coverage,
       renderCoverage: after.coverage,
@@ -149,11 +208,12 @@ function percent(value: number) {
 
 function rowText(row: AuditRow) {
   const contour = row.contourMean === null ? "absent" : row.contourMean.toFixed(1);
+  const material = row.materialError === null ? "absent" : row.materialError.toFixed(1);
   return (
     `${row.defect.toFixed(1)} ${row.id} ${row.ink}` +
     ` · overlap ${percent(row.overlap)} · contour ${contour}` +
     ` · tol ${row.tolerance} · coverage ${percent(row.referenceCoverage)} -> ${percent(row.renderCoverage)}` +
-    ` · parts ${row.referenceParts}->${row.renderParts} · RGB ${row.rgbError.toFixed(1)}`
+    ` · parts ${row.referenceParts}->${row.renderParts} · material RGB ${material} · RGB ${row.rgbError.toFixed(1)}`
   );
 }
 

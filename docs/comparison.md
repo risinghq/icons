@@ -171,18 +171,22 @@ bun run shape-audit --ids app8p-2,app4p-8,app7-1 --limit 20
 The shape audit scans every library master once, collects each solid or
 gradient paint material, measures central overlap and contour mismatch against
 its proof, sorts the worst defects first and writes the full table to
-`out/shape-audit.json`. Its defect score is a triage order, not a truth value:
-it combines mean contour distance with missing overlap. A high row says where
-to look; the component lines, ink proof and four-panel comparison say what to
-change.
+`out/shape-audit.json`. Reference ink counts only within about two canvas units
+of the rendered material, so a same-colored backdrop or distant repeated motif
+does not become a false shape mismatch. Its defect score is a triage order, not
+a truth value: it combines mean contour distance with missing overlap. A high
+row says where to look; the component lines, ink proof and four-panel comparison
+say what to change.
 
 The audit adapts color tolerance to avoid gradients leaking into nearby tile or
 shadow colors and prints the selected tolerance as `tol`. It skips empty,
-edge-dominated, tile-backdrop and very small materials. Component-count changes such as
-`parts 15->4` often mean several details merged or vanished; coverage changes
-mean the material is too large or too small. Use `--out` for a different JSON
-path. After correcting a row, rerun the targeted command and inspect the
-corrected master at final sizes before publishing.
+edge-dominated, tile-backdrop and very small materials. Component-count changes
+such as `parts 15->4` often mean several details merged or vanished; coverage
+changes mean the material is too large or too small. `material RGB` is the mean
+color error inside the rendered material; use it with overlap to separate a
+visible color or shading mismatch from a contour-only mismatch. Use `--out` for
+a different JSON path. After correcting a row, rerun the targeted command and
+inspect the corrected master at final sizes before publishing.
 
 ## Review the reference sheets
 
