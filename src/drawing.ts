@@ -31,6 +31,8 @@ export type Drawing = Readonly<
   | { kind: "move"; child: Drawing; transform: Transform }
   | { kind: "clip"; child: Drawing; boundary: Shape }
   | { kind: "cutout"; child: Drawing; holes: readonly Shape[] }
+  | { kind: "screen"; child: Drawing }
+  | { kind: "soften"; child: Drawing; radius: number }
   | { kind: "shadow"; child: Drawing; light: Light }
 >;
 export type Icon = (context: { readonly px: number; readonly ink?: string }) => Drawing;
@@ -91,6 +93,13 @@ export const cutout = (child: Drawing, ...holes: Shape[]): Drawing => ({
   child,
   holes,
 });
+export const screen = (child: Drawing): Drawing => ({ kind: "screen", child });
+export const soften = (child: Drawing, radius: number): Drawing => ({
+  kind: "soften",
+  child,
+  radius,
+});
+
 export const shadow = (child: Drawing, light: Light = {}): Drawing => ({
   kind: "shadow",
   child,

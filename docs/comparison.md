@@ -20,9 +20,16 @@ Rendering a square SVG writes the same drawing at every size in
 | `mark`            | Remove colors close to the upper left corner.              |
 | `mono`            | Separate a single ink color from a contrasting background. |
 
-Check thin strokes and highlights. Color tracing approximates gradients with
-bands of flat color. The two background removal modes can also remove matching
-colors inside a shape.
+The [fitter](../src/reconstruct.ts) samples at 192 px. It fits curves around
+each ink or tone with [interpolated contours](../src/contour.ts). Color
+drawings combine red, green and blue layers with screen blending and a slight
+blur. Inspect gradients for banding and small features for lost detail.
+Background removal can also remove matching colors inside a shape.
+
+Selected library entries use [drawing recipes](../src/models.ts) or the
+[iridescent camera](../src/camera.ts). Their JSON holds a recipe and palette.
+Edit the TypeScript geometry to change their construction. The trace command
+always fits the image you supply.
 
 Open `out/comparison.png`. From left to right it shows the reference, render,
 50% overlay and absolute channel differences multiplied by four. A black pixel
@@ -39,7 +46,7 @@ Run this where the original 17 numbered files are available. [The crop
 definitions](../src/sheets.ts) use coordinates normalized to a 600-pixel
 sheet width. The original files stay outside the repository.
 
-Open `out/atlas/index.html`. The 17 traced collections cover every
+Open `out/atlas/index.html`. The 17 numbered collections cover every
 position. Six other collections compare 63 named recipes with the same
 source crops. New designs contains the remaining recipes.
 
@@ -53,8 +60,8 @@ source crops. New designs contains the remaining recipes.
 | Sheet 17 · actions      | Row and column direction, menu stroke weight and cell shading |
 
 Move Overlay from 0% (reference) to 100% (render). Save SVG gives you the
-drawing shown in that row. On traced sheets, Layers downloads the editable
-palette and paths. When a larger copy exists, its sheet and position appear
+drawing shown in that row. On numbered sheets, Layers downloads the editable
+palette and geometry. When a larger copy exists, its sheet and position appear
 beside Layers. For example, `bun run render 10-102` uses 14-37.
 To work with the original small crop, run
 `bun run render out/atlas/10-102.json`.
@@ -76,7 +83,7 @@ bun run render logo4p-2
 bun run render 10-102
 ```
 
-Each run writes the editable paths and palette to `out/imported/layers.json`
+Each run writes the editable drawing and palette to `out/imported/layers.json`
 alongside SVG, PNG and ICO files. The [library](../library) includes the
 264 original positions and 91 additional drawings. It includes repeats.
 
@@ -99,6 +106,12 @@ Ten positions also show an independent TypeScript drawing. The [crop
 list](../src/collection.ts) uses reading order. 11-3 is the placement
 reference for the [mobile simulation](studio.md#mobile-preview).
 
-After generating both the atlas and the additional collection, run
-`bun src/library.ts` to rebuild the packaged layers. It groups compressed
-JSON by sheet. Rebuild the studio after changing the library.
+After building both collections, run these commands in order. They pack
+the editable drawings, save lossless pairs for the gallery and build the
+studio.
+
+```sh
+bun src/library.ts
+bun src/pack-proofs.ts
+bun run studio
+```

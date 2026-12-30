@@ -30,6 +30,19 @@ function install(name: string, url: string, color: string, button?: HTMLButtonEl
   button?.setAttribute("aria-pressed", "true");
 }
 
+function paper(context: CanvasRenderingContext2D) {
+  const { data } = context.getImageData(0, 0, 32, 32);
+  let brightness = 0;
+  let coverage = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const alpha = data[i + 3];
+    brightness += alpha * (0.213 * data[i] + 0.715 * data[i + 1] + 0.072 * data[i + 2]);
+    coverage += alpha;
+  }
+
+  return brightness > coverage * 150 ? "#343442" : "#eeeeef";
+}
+
 async function thumbnail(button: HTMLButtonElement, id: string, layers: Layers) {
   const drawing = artwork(layers);
   const source = renderIcon(id, () => drawing, 1024);
@@ -49,8 +62,17 @@ async function thumbnail(button: HTMLButtonElement, id: string, layers: Layers) 
     layers.tile && a > 128
       ? "#" + [r, g, b].map((n) => n.toString(16).padStart(2, "0")).join("")
       : "#5440cc";
-  if (!layers.tile)
-    image.style.background = layers.palette[0]?.toLowerCase() === "#ffffff" ? "#343442" : "#eeeeef";
+  if (!layers.tile) {
+    const singlePlane =
+      "model" in layers && layers.model === "surface" && layers.planes.length === 1;
+    const foreground = layers.palette.at(-1);
+    image.style.background =
+      singlePlane && foreground
+        ? Number.parseInt(foreground.slice(1, 3), 16) > 150
+          ? "#343442"
+          : "#eeeeef"
+        : paper(context);
+  }
 
   button.onclick = () => {
     install(id, url, color, button);

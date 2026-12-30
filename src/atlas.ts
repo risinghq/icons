@@ -13,7 +13,7 @@ for (const name of originals) {
 }
 
 for await (const { id, sheet, source, format } of crops(folder)) {
-  const { drawing, background, layers } = await trace(source, format);
+  const { drawing, background, layers } = await trace(source, format, id);
   const { strip, error } = await compare(source, drawing, background);
   const name = "out/atlas/" + id;
   await Bun.write(name + ".json", JSON.stringify(layers, null, 2));

@@ -99,22 +99,28 @@ rotates an action and the entire grid together. Its menu variant uses
 thinner lines and lighter cell shading.
 
 To reuse a trace, copy the JSON from [the atlas](comparison.md) or
-`out/trace.json` beside a new recipe as `art.json`. Each shape uses a
-zero-based palette index, a path and an offset. Later shapes cover earlier
-ones. Change a palette entry to recolor every path using that ink.
+`out/trace.json` beside a new recipe as `art.json`. Use a monochrome trace
+to recolor a silhouette. In a [color trace](../src/surface.ts) each palette
+entry paints one contour in plane order. Changing a red, green or blue
+level affects every region that shares it.
 
 ```ts
 import { icon } from "../../src/drawing";
-import { artwork } from "../../src/layers";
+import { artwork, type Layers } from "../../src/layers";
 import data from "./art.json";
 
 const palette = data.palette.map((ink, i) => (i === 0 ? "#3555de" : ink));
-export default icon(() => artwork(data, palette));
+export default icon(() => artwork(data as Layers, palette));
 ```
 
 A trace captures color regions. It cannot identify a wing, a face or
 which highlights belong to one light source. Use a named part when you
 need to change those features independently.
+
+Use [objective](../src/optics.ts) to place a lens by center and radius.
+Its last two arguments set the highlight and reflection colors. For a
+two-color grid, [pixelFigure](../src/models.ts) reads `#` as outline,
+`o` as body and `.` as empty space.
 
 ## Build a character
 
