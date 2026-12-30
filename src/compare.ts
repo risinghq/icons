@@ -62,17 +62,104 @@ export type InkStats = {
   center?: readonly [number, number];
 };
 
+export type InkComponent = {
+  label: number;
+  count: number;
+  touchesEdge: boolean;
+  center: readonly [number, number];
+  box: readonly [number, number, number, number];
+};
+
+export type InkComponents = {
+  mask: Uint8Array;
+  labels: Int32Array;
+  components: InkComponent[];
+};
+
 function inkTarget(ink: string) {
   const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/i.exec(ink);
   if (!match) throw new Error("ink must be a #rrggbb or #rrggbbaa color");
   return match.slice(1, 4).map((channel) => parseInt(channel, 16));
 }
 
-function measureInk(data: Buffer, ink: string, tolerance: number) {
+function inkMask(data: Buffer, ink: string, tolerance: number) {
   const [red, green, blue] = inkTarget(ink);
   const limit = tolerance * tolerance;
-
   const mask = new Uint8Array(size * size);
+
+  for (let pixel = 0; pixel < size * size; pixel++) {
+    const at = pixel * 3;
+    const distance =
+      (data[at] - red) ** 2 + (data[at + 1] - green) ** 2 + (data[at + 2] - blue) ** 2;
+    mask[pixel] = distance <= limit ? 1 : 0;
+  }
+  return mask;
+}
+
+export function measureInkComponents(data: Buffer, ink: string, tolerance: number): InkComponents {
+  const mask = inkMask(data, ink, tolerance);
+  const labels = new Int32Array(mask.length).fill(-1);
+  const components: InkComponent[] = [];
+  const totals: { x: number; y: number }[] = [];
+  const boxes: { left: number; top: number; right: number; bottom: number }[] = [];
+
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || labels[start] >= 0) continue;
+    const label = components.length;
+    const queue = [start];
+    labels[start] = label;
+    totals.push({ x: 0, y: 0 });
+    boxes.push({ left: size, top: size, right: -1, bottom: -1 });
+    let count = 0;
+    let touchesEdge = false;
+
+    for (let at = 0; at < queue.length; at++) {
+      const pixel = queue[at];
+      const x = pixel % size;
+      const y = Math.floor(pixel / size);
+      count++;
+      totals[label].x += x;
+      totals[label].y += y;
+      boxes[label].left = Math.min(boxes[label].left, x);
+      boxes[label].top = Math.min(boxes[label].top, y);
+      boxes[label].right = Math.max(boxes[label].right, x);
+      boxes[label].bottom = Math.max(boxes[label].bottom, y);
+      if (x === 0 || y === 0 || x === size - 1 || y === size - 1) touchesEdge = true;
+
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= size || ny >= size) continue;
+        const next = ny * size + nx;
+        if (!mask[next] || labels[next] >= 0) continue;
+        labels[next] = label;
+        queue.push(next);
+      }
+    }
+
+    components.push({
+      label,
+      count,
+      touchesEdge,
+      center: [totals[label].x / count, totals[label].y / count],
+      box: [
+        boxes[label].left,
+        boxes[label].top,
+        boxes[label].right - boxes[label].left + 1,
+        boxes[label].bottom - boxes[label].top + 1,
+      ],
+    });
+  }
+  return { mask, labels, components };
+}
+
+function measureInk(data: Buffer, ink: string, tolerance: number) {
+  const mask = inkMask(data, ink, tolerance);
   let count = 0;
   let xTotal = 0;
   let yTotal = 0;
@@ -83,13 +170,9 @@ function measureInk(data: Buffer, ink: string, tolerance: number) {
 
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      const at = (y * size + x) * 3;
-      const distance =
-        (data[at] - red) ** 2 + (data[at + 1] - green) ** 2 + (data[at + 2] - blue) ** 2;
-      if (distance > limit) continue;
-
       const pixel = y * size + x;
-      mask[pixel] = 1;
+      if (!mask[pixel]) continue;
+
       count++;
       xTotal += x;
       yTotal += y;
@@ -107,6 +190,19 @@ function measureInk(data: Buffer, ink: string, tolerance: number) {
     stats.center = [xTotal / count, yTotal / count];
   }
   return { mask, stats };
+}
+
+function centralInkMask(measured: InkComponents) {
+  const central = new Set(
+    measured.components
+      .filter((part) => !part.touchesEdge && part.count >= 8)
+      .map((part) => part.label),
+  );
+  if (!central.size) return undefined;
+  const mask = new Uint8Array(measured.mask.length);
+  for (let pixel = 0; pixel < measured.mask.length; pixel++)
+    mask[pixel] = central.has(measured.labels[pixel]) ? 1 : 0;
+  return mask;
 }
 
 function inkPanel(mask: Uint8Array) {
@@ -160,6 +256,15 @@ export async function compareInk(
 ) {
   const { original, result } = await rasters(reference, drawing, background);
   const match = inkMatch(original, result, ink, tolerance);
+  const referenceMeasured = measureInkComponents(original, ink, tolerance);
+  const renderMeasured = measureInkComponents(result, ink, tolerance);
+  const beforeCentral = centralInkMask(referenceMeasured);
+  const afterCentral = centralInkMask(renderMeasured);
+  const empty = new Uint8Array(size * size);
+  const central =
+    beforeCentral || afterCentral
+      ? inkDifference(beforeCentral ?? empty, afterCentral ?? empty)
+      : undefined;
   const panels = [
     inkPanel(match.before.mask),
     inkPanel(match.after.mask),
@@ -173,9 +278,12 @@ export async function compareInk(
     strip,
     reference: match.before.stats,
     render: match.after.stats,
+    referenceComponents: referenceMeasured.components,
+    renderComponents: renderMeasured.components,
     intersection: match.difference.intersection,
     union: match.difference.union,
     iou: match.difference.iou,
+    centralIou: central?.iou,
   };
 }
 

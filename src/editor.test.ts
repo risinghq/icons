@@ -307,6 +307,76 @@ test("fit-path edits path coordinates toward the reference pixels", async () => 
   }
 });
 
+test("trace-shape copies a reference ink contour and reports connected components", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-trace-shape-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#dd0000", "#22ccff"],
+      drawing: {
+        kind: "group",
+        children: [
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 0, y: 0, width: 100, height: 100, rx: 0 },
+            paint: "0",
+          },
+          {
+            kind: "paint",
+            shape: { kind: "ellipse", cx: 50, cy: 50, rx: 15, ry: 10 },
+            paint: "1",
+          },
+          {
+            kind: "paint",
+            shape: { kind: "ellipse", cx: 80, cy: 20, rx: 5, ry: 5 },
+            paint: "1",
+          },
+        ],
+      },
+    };
+    writeFileSync(join(library, "95.json.gz"), gzipSync(JSON.stringify({ "95-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#dd0000"/><circle cx="50" cy="50" r="30" fill="#22ccff"/><circle cx="50" cy="50" r="12" fill="#dd0000"/><circle cx="80" cy="20" r="5" fill="#22ccff"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "95.json.gz"),
+      gzipSync(JSON.stringify({ "95-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "95-1", file).exitCode).toBe(0);
+    const compared = run(cwd, env, "compare", "95-1", file, "--ink", "#22ccff");
+    expect(compared.exitCode, compared.stderr.toString()).toBe(0);
+    expect(compared.stdout.toString()).toContain("component 2: reference box");
+
+    const traced = run(cwd, env, "trace-shape", "95-1", file, "n3", "--fill-holes");
+    expect(traced.exitCode, traced.stderr.toString()).toBe(0);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, traced.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]));
+    const edited = JSON.parse(readFileSync(file, "utf8"));
+    expect(findNode(edited.drawing, "n3")?.shape?.kind).toBe("path");
+
+    const png = join(cwd, "traced.png");
+    const rendered = run(cwd, env, "render", file, "--size", "192", "--png", png);
+    expect(rendered.exitCode, rendered.stderr.toString()).toBe(0);
+    const raster = await sharp(png).removeAlpha().raw().toBuffer();
+    const center = (96 * 192 + 96) * 3;
+    expect([...raster.subarray(center, center + 3)]).toEqual([34, 204, 255]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("opening a recipe master preserves its rendered pixels exactly", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "icon-editor-recipe-"));
   try {

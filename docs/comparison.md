@@ -101,6 +101,24 @@ because their boolean flags must not be continuous fit parameters. Reduce
 pixels, not elegance, so reject a self-intersecting or overfit path with `undo`
 and fit fewer indexes.
 
+When the path structure itself cannot express the reference contour, replace it
+from the reference ink mask:
+
+```sh
+bun run edit trace-shape app14-7 out/editor/app14-7.json n6 --fill-holes
+```
+
+`trace-shape` chooses the largest matching ink component that does not touch the
+canvas edge. `--component 2` selects the second-largest component and
+`--include-edges` admits shapes cropped by the canvas. Pass `--fill-holes` when
+the vector shape is solid underneath later foreground parts: the raster shows a
+hole because those parts cover it, not because the underlying contour is open.
+The traced path uses canvas coordinates, so reset a non-identity wrapper
+transform before tracing. `--smooth` controls contour simplification; raise it
+toward 0.8 or 1.2 for a cleaner organic contour and lower it when small corners
+matter. Inspect the proof afterward; tracing copies reference raster artifacts
+as faithfully as it copies the intended contour.
+
 `publish` writes the scene to the compressed library and refreshes its gallery
 proof. It compacts the palette to the colors still used and rewrites the color
 indexes in the working copy and master. Files under `out/` are working copies;
@@ -119,7 +137,12 @@ bun run edit compare app4p-6 out/editor/app4p-6.json --ink '#ffffff'
 ```
 
 The ink report measures coverage, bounding box, center and overlap in canvas
-units. It also writes an ink proof beside the comparison. Its panels show the
+units. For artwork cropped by the canvas it also reports central overlap, which
+excludes edge-touching ink such as black background corners; use that number
+for the mark itself. When one ink forms several disconnected shapes, the report
+lists the largest central components with their own boxes and centers; use
+those lines rather than the aggregate box for eyes, letters and separated
+marks. It also writes an ink proof beside the comparison. Its panels show the
 reference mask, render mask and overlap: white is agreement, red is missing
 ink and blue is extra ink. Change `--tolerance` when antialiasing or a nearby
 palette color needs a wider or narrower color match.

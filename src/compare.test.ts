@@ -44,6 +44,31 @@ test("an ink comparison measures position, size, coverage and overlap", async ()
   expect((await sharp(proof.strip).metadata()).width).toBe(size * 3);
 });
 
+test("central ink overlap excludes matching shapes that touch the canvas edge", async () => {
+  function source(x: number) {
+    return sharp(
+      Buffer.from(
+        svg(
+          `<rect width="100" height="100" fill="black"/><rect width="100" height="5" fill="#22ccff"/><rect x="${x}" y="25" width="10" height="10" fill="#22ccff"/>`,
+          size,
+        ),
+      ),
+    )
+      .png()
+      .toBuffer();
+  }
+  const proof = await compareInk(
+    await source(25),
+    svg(
+      '<rect width="100" height="100" fill="black"/><rect width="100" height="5" fill="#22ccff"/><rect x="35" y="25" width="10" height="10" fill="#22ccff"/>',
+      size,
+    ),
+    "#000000",
+    "#22ccff",
+  );
+  expect(proof.centralIou).toBeLessThan(proof.iou);
+});
+
 test("a new mark can be traced, exported and compared", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "trace-"));
   function run(command: string, ...args: string[]) {

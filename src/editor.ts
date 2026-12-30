@@ -14,8 +14,10 @@ import {
   renderPixels,
   rgbError,
   size,
+  type InkComponent,
   type InkStats,
 } from "./compare";
+import { traceInk } from "./ink-trace";
 import { renderIcon } from "./svg";
 
 type Entry = { node: Drawing; depth: number };
@@ -480,6 +482,67 @@ function inkDeltaText(reference: InkStats, render: InkStats) {
   return `delta: size ${signed(width)} x ${signed(height)}; center ${signed(x)},${signed(y)}`;
 }
 
+function centralInkComponents(parts: readonly InkComponent[]) {
+  const central = parts
+    .filter((part) => !part.touchesEdge && part.count >= 8)
+    .sort((a, b) => b.count - a.count);
+  const source = central.length ? central : [...parts].sort((a, b) => b.count - a.count);
+  return source.slice(0, 3);
+}
+
+function inkComponentText(part: InkComponent) {
+  const [x, y, width, height] = part.box;
+  const [cx, cy] = part.center;
+  return (
+    `box ${coordinate(x)},${coordinate(y)} size ${coordinate(width)} x ${coordinate(height)}` +
+    `; center ${coordinate(cx)},${coordinate(cy)}`
+  );
+}
+
+function pairedInkComponents(reference: readonly InkComponent[], render: readonly InkComponent[]) {
+  const pairs: { original?: InkComponent; result?: InkComponent }[] = [];
+  const remaining = centralInkComponents(render);
+
+  for (const original of centralInkComponents(reference)) {
+    let nearest = -1;
+    let nearestDistance = Infinity;
+    for (const [index, result] of remaining.entries()) {
+      const distance =
+        (result.center[0] - original.center[0]) ** 2 + (result.center[1] - original.center[1]) ** 2;
+      if (distance < nearestDistance) {
+        nearest = index;
+        nearestDistance = distance;
+      }
+    }
+    const result = nearest >= 0 ? remaining.splice(nearest, 1)[0] : undefined;
+    pairs.push({ original, result });
+  }
+
+  for (const result of remaining) pairs.push({ result });
+  return pairs;
+}
+
+function inkComponentLines(reference: readonly InkComponent[], render: readonly InkComponent[]) {
+  const pairs = pairedInkComponents(reference, render);
+  if (pairs.length < 2) return [];
+  const lines: string[] = [];
+
+  for (const [index, pair] of pairs.entries()) {
+    const { original, result } = pair;
+    if (original && result) {
+      lines.push(
+        `component ${index + 1}: reference ${inkComponentText(original)} · render ${inkComponentText(result)}`,
+      );
+    } else {
+      const side = original ? "reference" : "render";
+      lines.push(
+        `component ${index + 1}: only in ${side} ${inkComponentText((original ?? result)!)}`,
+      );
+    }
+  }
+  return lines;
+}
+
 async function compareDrawing(args: string[]) {
   const [id, file] = args;
   const data = await readScene(file);
@@ -496,13 +559,18 @@ async function compareDrawing(args: string[]) {
     const inkOut = option(args, "--ink-out") ?? defaultOut(file, "-ink.png");
     const proof = await compareInk(reference, svg, background, ink, tolerance);
     await Bun.write(inkOut, proof.strip);
+    const centralOverlap =
+      proof.centralIou !== undefined && Math.abs(proof.centralIou - proof.iou) > 0.0005
+        ? `; central overlap ${(proof.centralIou * 100).toFixed(1)}%`
+        : "";
     lines.push(
-      `ink ${ink}: overlap ${(proof.iou * 100).toFixed(1)}%; coverage ${(proof.reference.coverage * 100).toFixed(1)}% -> ${(proof.render.coverage * 100).toFixed(1)}%`,
+      `ink ${ink}: overlap ${(proof.iou * 100).toFixed(1)}%${centralOverlap}; coverage ${(proof.reference.coverage * 100).toFixed(1)}% -> ${(proof.render.coverage * 100).toFixed(1)}%`,
       inkStatsText("reference", proof.reference),
       inkStatsText("render", proof.render),
     );
     const delta = inkDeltaText(proof.reference, proof.render);
     if (delta) lines.push(delta);
+    lines.push(...inkComponentLines(proof.referenceComponents, proof.renderComponents));
     lines.push(inkOut);
   }
   lines.push(out);
@@ -876,6 +944,85 @@ async function fitPathDrawing(args: string[]) {
   );
 }
 
+function identityTransform(node: Drawing) {
+  if (node.kind !== "move") return true;
+  const [scaleX, scaleY] = scalePair(node.transform.scale);
+  return (
+    !node.transform.x && !node.transform.y && !node.transform.angle && scaleX === 1 && scaleY === 1
+  );
+}
+
+function transformedOwners(node: Drawing, id: string, owners: string[] = []): string[] | undefined {
+  const chain =
+    node.kind === "move" && !identityTransform(node) && node.id ? [...owners, node.id] : owners;
+  if (node.id === id) return chain;
+  if (node.kind === "paint") return undefined;
+
+  if (node.kind !== "group") return transformedOwners(node.child, id, chain);
+  for (const child of node.children) {
+    const found = transformedOwners(child, id, chain);
+    if (found) return found;
+  }
+}
+
+function solidNodePaint(data: Scene, node: Drawing, id: string) {
+  if (node.kind !== "paint") throw new Error(id + " is not a paint node");
+  if (node.line) throw new Error("trace-shape replaces filled shapes, not stroked paths");
+  if (typeof node.paint !== "string" || !/^\d+$/.test(node.paint))
+    throw new Error(id + " does not use one solid palette color");
+  const ink = data.palette[Number(node.paint)];
+  if (!/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(ink ?? ""))
+    throw new Error(id + " uses unknown palette color " + node.paint);
+  if (ink.length === 9) throw new Error("trace-shape needs an opaque solid color");
+  return ink;
+}
+
+function requireCanvasCoordinates(data: Scene, id: string) {
+  const owners = transformedOwners(data.drawing, id);
+  if (owners?.length)
+    throw new Error(
+      "trace-shape draws in canvas coordinates; reset transform " + owners.join(", ") + " first",
+    );
+}
+
+async function traceShapeDrawing(args: string[]) {
+  const [id, file, targetId] = args;
+  if (!isDrawingId(id) || !file || !targetId)
+    throw new Error("trace-shape needs a reference drawing id, file and node id");
+  const original = await readScene(file);
+  const target = find(original.drawing, targetId);
+  const ink = solidNodePaint(original, target, targetId);
+  requireCanvasCoordinates(original, targetId);
+
+  const { reference, background } = await referencePanel(id);
+  const originalPixels = await pixels(reference, background);
+  const tolerance = Number(option(args, "--tolerance") ?? 64);
+  const component = Number(option(args, "--component") ?? 1) - 1;
+  const smooth = Number(option(args, "--smooth") ?? 0.55);
+  const traced = traceInk(originalPixels, ink, {
+    tolerance,
+    component,
+    smooth,
+    includeEdges: args.includes("--include-edges"),
+    fill: args.includes("--fill-holes"),
+  });
+
+  const beforePixels = await renderPixels(drawingSvg(id, original), background);
+  const beforeError = rgbError(originalPixels, beforePixels);
+  await mutate(file, (data) => {
+    const node = find(data.drawing, targetId);
+    solidNodePaint(data, node, targetId);
+    requireCanvasCoordinates(data, targetId);
+    if (node.kind === "paint") (node as { shape: Shape }).shape = { kind: "path", d: traced.d };
+  });
+  const updated = await readScene(file);
+  const afterPixels = await renderPixels(drawingSvg(id, updated), background);
+  const afterError = rgbError(originalPixels, afterPixels);
+  console.log(
+    `traced ${targetId} · RGB error ${beforeError.toFixed(2)} -> ${afterError.toFixed(2)} · component ${component + 1} of ${traced.components.length}`,
+  );
+}
+
 async function reorderDrawing(args: string[]) {
   const [file, id, indexText] = args;
   const index = Number(indexText);
@@ -942,6 +1089,7 @@ function usage() {
   bun src/editor.ts transform <file> <node> <x> <y> <scale|sx,sy> <angle> [pivot-x pivot-y]
   bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--rounds n]
   bun src/editor.ts fit-path <id> <file> <node> [--indexes n,n] [--step n] [--rounds n]
+  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--tolerance n] [--smooth n]
   bun src/editor.ts reorder <file> <node> <index>
   bun src/editor.ts remove <file> <node>
   bun src/editor.ts undo <file>
@@ -964,6 +1112,7 @@ try {
   else if (command === "transform") await transformDrawing(args);
   else if (command === "fit") await fitDrawing(args);
   else if (command === "fit-path") await fitPathDrawing(args);
+  else if (command === "trace-shape") await traceShapeDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);
   else if (command === "remove") await removeDrawing(args);
   else if (command === "undo") await undoDrawing(args);
