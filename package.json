@@ -10,6 +10,7 @@
     "trace": "bun src/trace.ts",
     "compare": "bun src/compare.ts",
     "render": "bun src/render.ts",
+    "edit": "bun src/editor.ts",
     "check": "tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && bun test"
   },
   "dependencies": {

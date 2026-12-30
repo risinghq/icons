@@ -1,4 +1,4 @@
-import { compose, type Scene } from "./scene";
+import { compose, scene, type Scene } from "./scene";
 import { drawModel, type Model } from "./models";
 import { surface, type Surface } from "./surface";
 import { camera, type cameraLayers } from "./camera";
@@ -12,6 +12,11 @@ type TracedLayers = {
   palette: string[];
   shapes: { color: number; x: number; y: number; d: string }[];
 };
+
+export function sceneLayers(data: Layers): Scene {
+  if ("model" in data && data.model === "scene") return data;
+  return scene(artwork(data), data.tile);
+}
 
 export function artwork(data: Layers, palette: readonly Paint[] = data.palette) {
   if ("model" in data) {

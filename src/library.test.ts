@@ -1,10 +1,9 @@
-import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import { compare, size } from "./compare";
 import { test, expect } from "bun:test";
 import { sheets, loadLayers } from "./library";
+import { loadProof } from "./proof-store";
 import { renderIcon } from "./svg";
-import { reference } from "./references";
 import { artwork } from "./layers";
 import { Resvg } from "@resvg/resvg-js";
 import { bird, birds } from "./flock";
@@ -13,13 +12,9 @@ test("all reference paths ship with editable colors and visible output", async (
   const ids = new Set<string>();
   for await (const sheet of sheets()) {
     for (const [id, layers] of Object.entries(sheet)) {
-      const built = await reference(id, layers.tile);
-      expect("model" in layers && ["recipe", "camera", "scene"].includes(layers.model), id).toBe(
-        true,
-      );
+      expect("model" in layers && layers.model === "scene", id).toBe(true);
       expect(layers.palette.length, id).toBeGreaterThan(0);
       const svg = renderIcon(id, () => artwork(layers), 24);
-      expect(svg, id).toBe(renderIcon(id, () => artwork(built), 24));
       const image = new Resvg(svg).render();
       expect(
         image.pixels.some((value, index) => index % 4 === 3 && value > 128),
@@ -63,10 +58,7 @@ for (const [id, limit] of [
   test(id + " matches the gallery and preserves source detail", async () => {
     const layers = await loadLayers(id);
     const svg = renderIcon(id, () => artwork(layers), 1024);
-    const packed = await Bun.file(
-      import.meta.dir + "/../proofs/" + id.split("-")[0] + ".json.gz",
-    ).bytes();
-    const pair = JSON.parse(gunzipSync(packed).toString())[id];
+    const pair = await loadProof(id);
     const proof = sharp(Buffer.from(pair.split(",")[1], "base64"));
     const reference = await proof
       .clone()

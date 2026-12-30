@@ -1,5 +1,5 @@
 import { corner, type Format } from "./trace";
-import { artwork } from "./layers";
+import { artwork, sceneLayers } from "./layers";
 import { renderIcon } from "./svg";
 import { linear, type Drawing, type Icon } from "./drawing";
 import { scene, compose } from "./scene";
@@ -23,6 +23,7 @@ import {
 import { badges } from "./badges";
 import { panel, dot, sun, pupil, smile, place } from "./forms";
 import type { Layers } from "./layers";
+import { findLayers } from "./library";
 
 const aliases: Record<string, string> = {
   "3-10": "5-1",
@@ -94,7 +95,8 @@ export async function reference(id: string, tile: boolean): Promise<Layers> {
 }
 
 export async function study(source: Buffer, format: Format, id: string) {
-  const layers = await reference(id, format === "tile");
+  const master = (await findLayers(id)) ?? (await reference(id, format === "tile"));
+  const layers = sceneLayers(master);
   const drawing = renderIcon(id, () => artwork(layers), 1024);
   return { layers, drawing, background: await corner(source) };
 }

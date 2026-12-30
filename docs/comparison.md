@@ -26,21 +26,53 @@ drawings combine red, green and blue layers with screen blending and a slight
 blur. Inspect gradients for banding and small features for lost detail.
 Background removal can also remove matching colors inside a shape.
 
-The gallery builds all 355 positions from [drawing recipes](../src/references.ts).
-The build stops if a position has no drawing. It uses the crop to measure
-differences and sample the background for transparent marks. Only the
-standalone trace command fits a drawing to pixels.
+The [library](../library) is the editable master for all 355 reference
+positions. A build reads the master for each position, measures it against the
+crop and samples the background for transparent marks. The constructors in
+[references.ts](../src/references.ts) bootstrap a position only when its library
+entry is absent; that bootstrapped drawing is stored as scene geometry. Only
+the standalone trace command fits a drawing to pixels.
 
-Edit a [scene](../src/scene.ts) through its palette and drawing tree.
-Change the shared geometry in the TypeScript recipe. The [lettering
-helper](../src/lettering.ts) converts Inter and Source Serif 4 glyphs to paths during the build.
-Check letterforms, surface details and complex scenes against the original
-before using a recreation as a master.
+Edit a master as a [scene](../src/scene.ts): a canonical hex palette and a
+tree of paths, rectangles, ellipses, transforms, clips, cutouts, shadows and
+lights. The [lettering helper](../src/lettering.ts) converts Inter and Source
+Serif 4 glyphs to paths during construction. Check letterforms, surface
+details and complex scenes against the original before publishing a recreation.
 
-Open `out/comparison.png`. From left to right it shows the reference, render,
-50% overlay and absolute channel differences multiplied by four. A black pixel
-in the last panel means an exact match. Give `compare` a third argument such
-as `'#242424'` to change the background behind transparency.
+## Edit a reference as an agent
+
+```sh
+bun run edit open app11-1
+bun run edit inspect out/editor/app11-1.json
+bun run edit render out/editor/app11-1.json --size 512 --grid
+bun run edit compare app11-1 out/editor/app11-1.json
+bun run edit set out/editor/app11-1.json n16 shape.cy 28.5
+bun run edit palette out/editor/app11-1.json 5 '#79c609aa'
+bun run edit publish out/editor/app11-1.json app11-1
+```
+
+`open` copies the master to a working scene and gives every drawing node a
+stable ID. `inspect` prints the palette, tree structure, node IDs and
+geometry. `render --grid` adds a diagnostic 10-unit grid over the 100 × 100
+canvas. `compare` writes the four-panel proof and prints the mean RGB error.
+
+Use `set` for shape, paint, stroke, transform, clip, hole, shadow or radius
+properties. A complete paint value passed to `set`, or a paint inside a node
+passed to `add`, joins the palette and the node stores its index. Use
+`transform` to replace a node's transform or wrap an untransformed node in one.
+Both forms accept an optional pivot. Use `add` and `reorder` for children of a
+group. `remove` deletes a node, including wrappers it leaves empty. Each
+accepted edit is validated by rasterizing the scene. `undo` restores the
+previous scene.
+`publish` writes the scene to the compressed library and refreshes its gallery
+proof. Files under `out/` are working copies; the library entry is the master
+after publishing.
+
+Open the comparison path printed by `compare`. From left to right it shows the
+reference, render, 50% overlay and absolute channel differences multiplied by
+four. A black pixel in the last panel means an exact match. The standalone
+compare command accepts a third argument such as `'#242424'` to change the
+background behind transparency.
 
 ## Review the reference sheets
 

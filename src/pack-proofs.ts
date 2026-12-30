@@ -2,9 +2,9 @@ import { artwork } from "./layers";
 import { renderIcon } from "./svg";
 import { Resvg } from "@resvg/resvg-js";
 import sharp from "sharp";
-import { gzipSync } from "node:zlib";
 import { size } from "./compare";
 import { sheets } from "./library";
+import { saveProofSheet } from "./proof-store";
 
 async function preview(base: string, svg: string, tile: boolean) {
   const panels = sharp(base + ".png").extract({
@@ -37,5 +37,5 @@ for await (const sheet of sheets()) {
     proofs[id] = "data:image/webp;base64," + pair.toString("base64");
   }
   const name = ids[0].slice(0, ids[0].lastIndexOf("-"));
-  await Bun.write("proofs/" + name + ".json.gz", gzipSync(JSON.stringify(proofs)));
+  await saveProofSheet(name, proofs);
 }

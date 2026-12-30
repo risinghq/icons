@@ -5,21 +5,40 @@ export function isDrawingId(id: string) {
   return /^(?:\d+|(?:app|logo)\d+(?:-\d+)?p?)-\d+$/.test(id);
 }
 
-function archive(id: string) {
-  if (!isDrawingId(id)) throw new Error("Invalid drawing ID");
-  return import.meta.dir + "/../library/" + id.slice(0, id.lastIndexOf("-")) + ".json.gz";
+function root() {
+  return process.env.ICONS_LIBRARY ?? import.meta.dir + "/../library";
 }
 
-export async function loadLayers(id: string): Promise<Layers> {
-  const packed = await Bun.file(archive(id)).bytes();
-  const data = JSON.parse(gunzipSync(packed).toString());
-  if (!Object.hasOwn(data, id)) throw new Error("Unknown drawing " + id);
+function archive(id: string) {
+  if (!isDrawingId(id)) throw new Error("Invalid drawing ID");
+  return root() + "/" + id.slice(0, id.lastIndexOf("-")) + ".json.gz";
+}
+
+export async function findLayers(id: string): Promise<Layers | undefined> {
+  const file = Bun.file(archive(id));
+  if (!(await file.exists())) return undefined;
+  const data = JSON.parse(gunzipSync(await file.bytes()).toString());
   return data[id];
 }
 
+export async function loadLayers(id: string): Promise<Layers> {
+  const layers = await findLayers(id);
+  if (!layers) throw new Error("Unknown drawing " + id);
+  return layers;
+}
+
+export async function saveLayers(id: string, layers: Layers) {
+  const file = archive(id);
+  const packed = await Bun.file(file).bytes();
+  const data = JSON.parse(gunzipSync(packed).toString());
+  if (!Object.hasOwn(data, id)) throw new Error("Unknown drawing " + id);
+  data[id] = layers;
+  await Bun.write(file, gzipSync(JSON.stringify(data), { level: 9 }));
+}
+
 export async function* sheets() {
-  for (const file of new Bun.Glob("*.json.gz").scanSync({ cwd: import.meta.dir + "/../library" })) {
-    const packed = await Bun.file(import.meta.dir + "/../library/" + file).bytes();
+  for (const file of new Bun.Glob("*.json.gz").scanSync({ cwd: root() })) {
+    const packed = await Bun.file(root() + "/" + file).bytes();
     yield JSON.parse(gunzipSync(packed).toString()) as Record<string, Layers>;
   }
 }

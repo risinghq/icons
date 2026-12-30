@@ -25,15 +25,16 @@ type Stroke = Readonly<{
 }>;
 type Light = Readonly<{ blur?: number; dy?: number; opacity?: number }>;
 
+type Addressable = Readonly<{ id?: string }>;
 export type Drawing = Readonly<
-  | { kind: "paint"; shape: Shape; paint: Paint; line?: Stroke }
-  | { kind: "group"; children: readonly Drawing[] }
-  | { kind: "move"; child: Drawing; transform: Transform }
-  | { kind: "clip"; child: Drawing; boundary: Shape }
-  | { kind: "cutout"; child: Drawing; holes: readonly Shape[] }
-  | { kind: "screen"; child: Drawing }
-  | { kind: "soften"; child: Drawing; radius: number }
-  | { kind: "shadow"; child: Drawing; light: Light }
+  | (Addressable & { kind: "paint"; shape: Shape; paint: Paint; line?: Stroke })
+  | (Addressable & { kind: "group"; children: readonly Drawing[] })
+  | (Addressable & { kind: "move"; child: Drawing; transform: Transform })
+  | (Addressable & { kind: "clip"; child: Drawing; boundary: Shape })
+  | (Addressable & { kind: "cutout"; child: Drawing; holes: readonly Shape[] })
+  | (Addressable & { kind: "screen"; child: Drawing })
+  | (Addressable & { kind: "soften"; child: Drawing; radius: number })
+  | (Addressable & { kind: "shadow"; child: Drawing; light: Light })
 >;
 export type Icon = (context: { readonly px: number; readonly ink?: string }) => Drawing;
 export const icon = (recipe: Icon) => recipe;

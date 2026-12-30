@@ -1,5 +1,5 @@
-import { gunzipSync } from "node:zlib";
 import { sheets } from "./library";
+import { proofSheets } from "./proof-store";
 import { names, loadIcon } from "./catalog";
 
 async function picture(name: string) {
@@ -44,9 +44,7 @@ const sorted = Object.entries(library).sort(
 );
 
 const pairs: Record<string, string> = {};
-for (const file of new Bun.Glob("proofs/*.json.gz").scanSync()) {
-  Object.assign(pairs, JSON.parse(gunzipSync(await Bun.file(file).bytes()).toString()));
-}
+for await (const sheet of proofSheets()) Object.assign(pairs, sheet);
 const previews: typeof sorted = sorted.map(([id]) => {
   if (!pairs[id]) throw new Error("Missing comparison for " + id);
   return [id, pairs[id]];
