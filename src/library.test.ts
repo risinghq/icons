@@ -48,10 +48,17 @@ test("bird silhouettes keep identical coverage when reversed", () => {
 for (const [id, limit] of [
   ["10-67", 13],
   ["app1-4", 4.5],
-  ["app7-5", 21],
+  ["app7-5", 9.5],
   ["app11-1", 9],
-  ["app4p-7", 18],
-  ["app17p-4", 11],
+  ["app4p-7", 5],
+  ["app17p-4", 2],
+  ["12-6", 17],
+  ["12-7", 19],
+  ["14-16", 33],
+  ["10-119", 19],
+  ["logo3-4", 6],
+  ["logo4p-3", 5.5],
+  ["logo8p-4", 7],
 ] as const)
   test(id + " matches the gallery and preserves source detail", async () => {
     const layers = await loadLayers(id);
@@ -123,11 +130,15 @@ test("the goose retains a gray moon, dark neck and open eye", async () => {
   const goose = await sample("app17p-4");
   expect(goose(24, 44)).toBe("ccccccff");
   expect(goose(56, 70)).toBe("000000ff");
-  expect(goose(43, 26)).toBe("00000000");
+  expect(goose(43, 24)).toBe("00000000");
 });
 
 test("the shaded ghost has two separate eyes", async () => {
   const ghost = await sample("app7-5");
-  const red = (x: number) => parseInt(ghost(x, 42).slice(0, 2), 16);
-  for (const x of [34, 51]) expect(red(42) - red(x)).toBeGreaterThan(100);
+  const green = (x: number, y = 42) => parseInt(ghost(x, y).slice(2, 4), 16);
+  for (const x of [34, 51]) {
+    expect(green(42) - green(x)).toBeGreaterThan(80);
+    expect(green(x, 47)).toBeGreaterThan(green(x, 37));
+  }
+  expect(green(50, 78)).toBeGreaterThan(green(50, 65) + 70);
 });

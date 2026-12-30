@@ -31,6 +31,7 @@ import {
   violet,
   sun,
   roundLight,
+  rim,
   cloudPath,
   ghostPath,
   pupil,
@@ -41,7 +42,6 @@ import { spiral } from "./signatures";
 
 const berry = linear("#ff91b3", "#4532ff");
 const midnight = linear("#29035d", "#0d021d");
-const ghostInk = linear("#170924", "#8327d7");
 const cheek = "M19 58C4 39 29 18 49 24C80 5 96 48 81 70Q71 88 45 84Q24 88 19 58Z";
 export const blob = "M19 66C3 47 43 1 66 15C96 27 82 85 58 84Q30 93 19 66Z";
 const apple = "M39 80C6 82 13 5 50 29C90 21 88 73 59 83Q48 86 39 80Z";
@@ -174,19 +174,37 @@ export function squash(blue = false) {
 }
 
 export function iceGhost() {
-  const hood = "M24 72C16 29 25 16 50 16Q81 16 76 73Q74 83 62 79Q50 87 39 79Q24 84 24 72";
+  const hood =
+    "M24.7 72C22 57 17 34 26.5 25C37 10.7 65 12.7 74 27C81 37 78 56 74.3 72Q72.9 81 61 79Q59 78 56 80Q50 85 42 80Q40 78 37 79Q26 81 24.7 72Z";
+  const glass =
+    "M31 2Q33 8 37 8H63Q68 8 70 2C91 2 97.5 10 97.5 28V71C97.5 89 89 97 72 97H27C10 97 2.5 89 2.5 71V28C2.5 10 10 2 31 2Z";
+  const iris = glow([0.52, 0.86], 0.87, [0, "#b55cf5"], [0.61, "#6726bf"], [1, "#100961"]);
   return panel(
-    linear("#3612aa", "#5329df"),
-    box(2, 2, 96, 96, 21, roundLight("#3f59ff", "#ad9cff")),
-    box(30, -4, 40, 12, 6, "#441791"),
-    lift(
-      group(
-        shape(hood, glow([0.5, 0.6], 0.6, [0, "#9c4cff"], [1, "#fffbff"])),
-        dot(34, 42, 6, ghostInk, 8),
-        dot(51, 42, 6, ghostInk, 8),
-      ),
-      6,
-      8,
+    linear("#300995", "#9147f6"),
+    shape(glass, {
+      kind: "linear",
+      stops: [
+        [0, "#5148ef"],
+        [0.14, "#626ff7"],
+        [0.76, "#bbbcff"],
+        [1, "#a2a3f7"],
+      ],
+    }),
+    rim(glass, "#3630c3aa", 4, 4),
+    softLight([49, 82], [44, 14], "#5929c8"),
+    group(
+      shape(hood, {
+        kind: "linear",
+        stops: [
+          [0, "#f5eaff"],
+          [0.76, "#a051ff"],
+          [1, "#c489ff"],
+        ],
+      }),
+      rim(hood, white, 4.2, 4.8),
+      rim(hood, white, 2, 1.4),
+      dot(34.5, 41.8, 6, iris, 7.6),
+      dot(51.2, 41.8, 6, iris, 7.6),
     ),
   );
 }
@@ -203,20 +221,40 @@ export function sunny() {
   );
 }
 
+function cartoonEyes(x: number, y: number, gap: number, r: number, ry: number) {
+  return group(
+    ...[-1, 1].map((side) => {
+      const cx = x + (side * gap) / 2;
+      return cutout(
+        dot(cx, y, r, black, ry),
+        path(`M${cx} ${y}l${-r * 1.4} ${-ry * 0.5}v${ry * 0.82}Z`),
+      );
+    }),
+  );
+}
+
 export function paperFace(bg: Paint, outline: string) {
+  const fluff =
+    "M21.5 53C20 45 22 39 27 43Q28 27 36.5 31.5Q43 14 55 30Q63 19 71 39C78 28 84 67 73 55Q72 72 61 68Q56 87 44 71Q37 79 30.5 63C25 70 21.5 60 21.5 53Z";
   return panel(
     bg,
-    place(
-      group(
-        line(cloudPath, 13, outline),
-        shape(cloudPath),
-        place(bites(50, 56, 6, black), 50, 50, 1, 180),
-      ),
-      50,
-      50,
-      0.81,
-      -10,
+    line(fluff, 9.5, outline),
+    shape(fluff),
+    place(cartoonEyes(52.5, 42, 11, 3.7, 6), 50, 50, 1, -6),
+  );
+}
+
+function panda() {
+  const body = "M25.5 70A29.6 29.6 0 1 1 74 70Q79 79 72 83L62 79Q50 85 37 79L29 83Q22 83 25.5 70Z";
+  return panel(
+    "#ffde02",
+    ...[-1, 1].map((side) =>
+      group(dot(50 + side * 22, 31, 17, black), dot(50 + side * 22, 31, 12)),
     ),
+    line(body, 10, black),
+    shape(body),
+    cartoonEyes(50, 43.5, 24, 6, 7.2),
+    shape("M45 50Q50 52 55 50Q50 61 45 50", black),
   );
 }
 
@@ -459,25 +497,5 @@ export const faces: Record<string, Drawing> = {
   ),
   "12-4": panel("#4f0cff", repeat(16, dot(50, 7, 2, "#844aff")), sprout()),
   "12-6": paperFace("#fa00db", black),
-  "12-7": panel(
-    "#ffe000",
-    place(
-      group(
-        ...[-1, 1].map((side) =>
-          group(
-            dot(50 + side * 28, 22, 18, black),
-            dot(50 + side * 28, 22, 12),
-            dot(50 + side * 28, 22, 6, black),
-          ),
-        ),
-        line(ghostPath, 12, black),
-        shape(ghostPath),
-        place(bites(50, 56, 7, black), 50, 50, 1, 180),
-        place(smile(), 50, 51, 0.23),
-      ),
-      50,
-      50,
-      0.83,
-    ),
-  ),
+  "12-7": panda(),
 };

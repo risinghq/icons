@@ -33,7 +33,7 @@ standalone trace command fits a drawing to pixels.
 
 Edit a [scene](../src/scene.ts) through its palette and drawing tree.
 Change the shared geometry in the TypeScript recipe. The [lettering
-helper](../src/lettering.ts) converts Inter glyphs to paths during the build.
+helper](../src/lettering.ts) converts Inter and Source Serif 4 glyphs to paths during the build.
 Check letterforms, surface details and complex scenes against the original
 before using a recreation as a master.
 
