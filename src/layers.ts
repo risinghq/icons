@@ -1,9 +1,10 @@
+import { compose, type Scene } from "./scene";
 import { drawModel, type Model } from "./models";
 import { surface, type Surface } from "./surface";
 import { camera, type cameraLayers } from "./camera";
 import { clip, fill, group, move, path, tileOutline, type Paint } from "./drawing";
 
-export type Layers = TracedLayers | Model | Surface | typeof cameraLayers;
+export type Layers = Scene | TracedLayers | Model | Surface | typeof cameraLayers;
 
 type TracedLayers = {
   span: number;
@@ -14,6 +15,7 @@ type TracedLayers = {
 
 export function artwork(data: Layers, palette: readonly Paint[] = data.palette) {
   if ("model" in data) {
+    if (data.model === "scene") return compose(data, palette);
     if (data.model === "recipe") return drawModel(data, palette);
     if (data.model === "surface") return surface(data, palette);
     if (data.model === "camera") return camera(palette);

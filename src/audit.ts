@@ -11,10 +11,10 @@ function pixels(svg: string) {
 
 async function check(id: string) {
   const base = "out/atlas/" + id;
-  const trace = await Bun.file(base + ".svg").text();
+  const exported = await Bun.file(base + ".svg").text();
   const parts = artwork(await Bun.file(base + ".json").json());
   const drawing = renderIcon(id, () => parts, 1024);
-  const before = pixels(trace);
+  const before = pixels(exported);
   const after = pixels(drawing);
   if (!before.equals(after)) throw new Error("Layer pixels changed for " + id);
 }
@@ -37,4 +37,4 @@ for (const { id, source } of positions) {
   await check(id);
   if (source !== id) shared++;
 }
-console.log(ids.size, "layer renders match their traces,", shared, "linked to larger sources");
+console.log(ids.size, "layer renders match their SVGs,", shared, "linked to larger sources");

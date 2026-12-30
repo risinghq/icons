@@ -4,6 +4,7 @@ import { compare, size } from "./compare";
 import { test, expect } from "bun:test";
 import { sheets, loadLayers } from "./library";
 import { renderIcon } from "./svg";
+import { reference } from "./references";
 import { artwork } from "./layers";
 import { Resvg } from "@resvg/resvg-js";
 import { bird, birds } from "./flock";
@@ -12,7 +13,13 @@ test("all reference paths ship with editable colors and visible output", async (
   const ids = new Set<string>();
   for await (const sheet of sheets()) {
     for (const [id, layers] of Object.entries(sheet)) {
+      const built = await reference(id, layers.tile);
+      expect("model" in layers && ["recipe", "camera", "scene"].includes(layers.model), id).toBe(
+        true,
+      );
+      expect(layers.palette.length, id).toBeGreaterThan(0);
       const svg = renderIcon(id, () => artwork(layers), 24);
+      expect(svg, id).toBe(renderIcon(id, () => artwork(built), 24));
       const image = new Resvg(svg).render();
       expect(
         image.pixels.some((value, index) => index % 4 === 3 && value > 128),
@@ -41,10 +48,10 @@ test("bird silhouettes keep identical coverage when reversed", () => {
 for (const [id, limit] of [
   ["10-67", 13],
   ["app1-4", 4.5],
-  ["app7-5", 4],
+  ["app7-5", 21],
   ["app11-1", 9],
-  ["app4p-7", 3],
-  ["app17p-4", 2],
+  ["app4p-7", 18],
+  ["app17p-4", 11],
 ] as const)
   test(id + " matches the gallery and preserves source detail", async () => {
     const layers = await loadLayers(id);
@@ -93,3 +100,34 @@ for (const [id, limit] of [
       .toBuffer();
     expect(panels.equals(await proof.removeAlpha().raw().toBuffer())).toBe(true);
   });
+
+async function sample(id: string, ink?: string) {
+  const layers = await loadLayers(id);
+  const palette = ink ? layers.palette.map(() => ink) : layers.palette;
+  const svg = renderIcon(id, () => artwork(layers, palette), 100);
+  const pixels = new Resvg(svg).render().pixels;
+  return (x: number, y: number) => {
+    const start = 4 * (100 * y + x);
+    return pixels.subarray(start, start + 4).toString("hex");
+  };
+}
+
+test("changing ink preserves both eye holes and the solid ghost body", async () => {
+  const ghost = await sample("app4p-7", "#33ccff");
+  expect(ghost(54, 38)).toBe("00000000");
+  expect(ghost(66, 38)).toBe("00000000");
+  expect(ghost(50, 68)).toBe("33ccffff");
+});
+
+test("the goose retains a gray moon, dark neck and open eye", async () => {
+  const goose = await sample("app17p-4");
+  expect(goose(24, 44)).toBe("ccccccff");
+  expect(goose(56, 70)).toBe("000000ff");
+  expect(goose(43, 26)).toBe("00000000");
+});
+
+test("the shaded ghost has two separate eyes", async () => {
+  const ghost = await sample("app7-5");
+  const red = (x: number) => parseInt(ghost(x, 42).slice(0, 2), 16);
+  for (const x of [34, 51]) expect(red(42) - red(x)).toBeGreaterThan(100);
+});

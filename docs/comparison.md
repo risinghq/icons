@@ -26,10 +26,16 @@ drawings combine red, green and blue layers with screen blending and a slight
 blur. Inspect gradients for banding and small features for lost detail.
 Background removal can also remove matching colors inside a shape.
 
-Selected library entries use [drawing recipes](../src/models.ts) or the
-[iridescent camera](../src/camera.ts). Their JSON holds a recipe and palette.
-Edit the TypeScript geometry to change their construction. The trace command
-always fits the image you supply.
+The gallery builds all 355 positions from [drawing recipes](../src/references.ts).
+The build stops if a position has no drawing. It uses the crop to measure
+differences and sample the background for transparent marks. Only the
+standalone trace command fits a drawing to pixels.
+
+Edit a [scene](../src/scene.ts) through its palette and drawing tree.
+Change the shared geometry in the TypeScript recipe. The [lettering
+helper](../src/lettering.ts) converts Inter glyphs to paths during the build.
+Check letterforms, surface details and complex scenes against the original
+before using a recreation as a master.
 
 Open `out/comparison.png`. From left to right it shows the reference, render,
 50% overlay and absolute channel differences multiplied by four. A black pixel
@@ -67,8 +73,8 @@ To work with the original small crop, run
 `bun run render out/atlas/10-102.json`.
 
 Run `bun run audit` after building the atlas. It checks that all the shared
-sources exist and that each layer file reproduces its own SVG trace at
-192 px. The trace itself can differ from the original.
+sources exist and that each layer file reproduces its own SVG at
+192 px. The drawing can differ from the original.
 
 The 264 positions include repeated designs. The RGB error in
 `out/atlas/results.json` averages the absolute differences across all
@@ -102,7 +108,7 @@ bun run collection /mnt/c/Users/david/Downloads/icons
 
 Open `out/collection/index.html` for the 69 standalone crops and 22
 lockups. The comparison strips use the same four panels as `compare`.
-Ten positions also show an independent TypeScript drawing. The [crop
+Ten positions also show a named TypeScript drawing. The [crop
 list](../src/collection.ts) uses reading order. 11-3 is the placement
 reference for the [mobile simulation](studio.md#mobile-preview).
 

@@ -1,8 +1,9 @@
+import { study } from "./references";
 import { sourceFor } from "./sources";
 import { writeProofs } from "./proof";
 import { compare } from "./compare";
 import { crops } from "./sheets";
-import { trace } from "./trace";
+
 import { names, loadIcon } from "./catalog";
 
 const folder = process.argv[2];
@@ -13,7 +14,7 @@ for (const name of originals) {
 }
 
 for await (const { id, sheet, source, format } of crops(folder)) {
-  const { drawing, background, layers } = await trace(source, format, id);
+  const { drawing, background, layers } = await study(source, format, id);
   const { strip, error } = await compare(source, drawing, background);
   const name = "out/atlas/" + id;
   await Bun.write(name + ".json", JSON.stringify(layers, null, 2));

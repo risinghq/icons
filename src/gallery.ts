@@ -59,7 +59,8 @@ async function inspect(id: string, preview: HTMLImageElement) {
       if (download.download !== id + ".svg") return;
       if (!layers.tile) recreation.style.backgroundColor = sheetColor(preview);
       caption.textContent =
-        "model" in layers && (layers.model === "recipe" || layers.model === "camera")
+        "model" in layers &&
+        (layers.model === "scene" || layers.model === "recipe" || layers.model === "camera")
           ? "Built from shapes"
           : "Fitted vector";
       const svg = renderIcon(id, () => artwork(layers), 1024);
