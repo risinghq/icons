@@ -88,3 +88,19 @@ export function sprite(rows: string[], unit: number) {
   if (!runs.length) throw new Error("Empty sprite");
   return path(runs.join(""));
 }
+
+export function softLight([x, y]: Point, [rx, ry]: Point, color: string) {
+  if (!/^#[0-9a-f]{6}$/i.test(color)) throw new Error("Expected a six-digit light color");
+  return fill(
+    ellipse(x, y, rx, ry),
+    glow([0.5, 0.5], 0.5, [0, color], [0.3, color + "dc"], [0.65, color + "62"], [1, color + "00"]),
+  );
+}
+
+export function sparkle([x, y]: Point, r: number) {
+  const arm = r * 0.32;
+  return path(`M${x} ${y - r} q${arm} ${r - arm} ${r} ${r}
+ q${arm - r} ${arm} ${-r} ${r}
+ q${-arm} ${arm - r} ${-r} ${-r}
+ q${r - arm} ${-arm} ${r} ${-r}Z`);
+}
