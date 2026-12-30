@@ -1,4 +1,5 @@
 import {
+  type Paint,
   tileOutline,
   ellipse,
   soften,
@@ -13,7 +14,7 @@ import {
   tile,
   clip,
 } from "./drawing";
-import { sprite, softLight } from "./construction";
+import { sparkle, sprite, softLight } from "./construction";
 import { instant, graphite, sunset } from "./optics";
 
 export function pixelFigure(rows: string[], unit: number, body: string, outline: string) {
@@ -121,7 +122,25 @@ function gecko([top, bottom, body]: string[]) {
   );
 }
 
+export function strideMark(ink: Paint) {
+  const sweep = path("M30 42.5H54.5C51 55 41 65 30 71");
+  const drop = path("M58 58Q63 62 69 65C76 70 70 80 63 76Q53 70 58 58Z");
+  return group(
+    stroke(sweep, ink, { width: 11.8, cap: "round", join: "round" }),
+    fill(drop, ink),
+    fill(sparkle([68.8, 29.5], 11.2, 0.41), ink),
+  );
+}
+
 const models = {
+  stride: ([top, bottom, dark, light]: string[]) =>
+    tile(
+      group(
+        strideMark(linear(light, dark)),
+        stroke(tileOutline, linear("#ffffff50", "#ffffff12"), { width: 1.4 }),
+      ),
+      { background: linear(top, bottom) },
+    ),
   gecko,
   sunset,
   graphite,
@@ -205,6 +224,7 @@ register(["14-29"], "night", "#fafaff", "#bbbcc5", "#23232b");
 register(["10-92"], "insetNight", "#fafaff", "#bbbcc5", "#23232b");
 register(["app14-8"], "squid", "#b0ff21", "#242424");
 register(["10-48"], "orangeSquid", "#fa6600", "#242424");
+register(["10-67"], "stride", "#94db43", "#73c537", "#09080d", "#302d36");
 register(["10-18"], "cloud", "#cb2af6", "#131313");
 register(["10-19"], "space", "#ffffff", "#0018ed");
 register(["app2-1"], "orb", "#1c0049", "#100525", "#3030ff", "#e831fa");
