@@ -13,6 +13,10 @@ bun run render
 Run `bun run studio` and open `out/studio.html` for the offline
 [icon studio](docs/studio.md).
 
+Use **Mobile preview** to try a drawing on a phone or browse the
+[reference library](docs/comparison.md#render-a-packaged-drawing).
+For logo selection, use the [logo design skill](.agents/skills/logo-design/SKILL.md).
+
 Open `out/preview.png` at 100% zoom. Each row shows the design at 160 pixels,
 then four samples on each background. Compare the native 16 px drawing with
 the SVG scaled to 16 px, followed by the 32 and 48 px drawings.

@@ -1,6 +1,6 @@
 # Icon studio
 
-Choose Lunario, Verbatim, Tasks or Flower. Each family starts with 30
+Choose Lunario, Verbatim, Tasks, Flower or Mascots. Each family starts with 30
 directions. Select a tile to edit its motif, finish, colors and proportions.
 On a phone, swipe the row to see more tiles.
 
@@ -20,6 +20,17 @@ The [detail check](../src/detail.ts) counts connected regions close to the
 mark color and the holes inside them. It flags a drop from the 140 px
 preview. Intentional simplification can trigger the warning. Gradients and
 low contrast can hide changes. Inspect the six samples at 100% zoom.
+
+## Mobile preview
+
+Select **Mobile preview** beside the large icon. The angled phone is a
+simulation. The separate 60 CSS pixel sample shows the flat artwork.
+**Backdrop** adjusts the presentation without changing the export.
+
+Choose a reference below to inspect the vector, download its SVG or save
+its editable layers. The preview samples the top of a reference tile or
+uses a neutral backing for a transparent mark. **Use selection** returns
+to your current edit. Press Escape or Close to leave the preview.
 
 ## Export
 

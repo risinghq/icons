@@ -169,10 +169,14 @@ aside {
   height: auto;
 }
 
+.contexts {
+  width: 46%;
+}
+
+.contexts,
 .tabs {
   display: grid;
   gap: 8px;
-  width: 46%;
 }
 
 .tabs div {

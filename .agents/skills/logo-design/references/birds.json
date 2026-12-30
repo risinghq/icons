@@ -1,0 +1,66 @@
+[
+  {
+    "id": "eider",
+    "gates": {
+      "brief": "pass",
+      "recognition": "pass",
+      "production": "pass",
+      "distinctiveness": "pending"
+    },
+    "scores": {
+      "fit": 5,
+      "distinction": 4,
+      "function": 4,
+      "hook": 5,
+      "craft": 4
+    }
+  },
+  {
+    "id": "swan",
+    "gates": {
+      "brief": "pass",
+      "recognition": "pass",
+      "production": "pass",
+      "distinctiveness": "pending"
+    },
+    "scores": {
+      "fit": 4,
+      "distinction": 3,
+      "function": 3,
+      "hook": 4,
+      "craft": 4
+    }
+  },
+  {
+    "id": "gull",
+    "gates": {
+      "brief": "pass",
+      "recognition": "pass",
+      "production": "pass",
+      "distinctiveness": "pending"
+    },
+    "scores": {
+      "fit": 4,
+      "distinction": 3,
+      "function": 4,
+      "hook": 3,
+      "craft": 4
+    }
+  },
+  {
+    "id": "goose",
+    "gates": {
+      "brief": "pass",
+      "recognition": "fail",
+      "production": "pass",
+      "distinctiveness": "pending"
+    },
+    "scores": {
+      "fit": 3,
+      "distinction": 4,
+      "function": 2,
+      "hook": 4,
+      "craft": 3
+    }
+  }
+]

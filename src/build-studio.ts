@@ -1,3 +1,4 @@
+import { sheets } from "./library";
 import { loadIcon } from "./catalog";
 
 async function picture(name: string) {
@@ -34,12 +35,33 @@ async function page(name: string) {
     .replace("/*styles*/", () => css);
 }
 
-const offline = (await page("studio")).replace("/*client*/", () => script);
+const library: Record<string, unknown> = {};
+for await (const sheet of sheets()) Object.assign(library, sheet);
+const sorted = Object.entries(library).sort(
+  ([a], [b]) =>
+    Number(/^\d/.test(a)) - Number(/^\d/.test(b)) || a.localeCompare(b, "en", { numeric: true }),
+);
+const template = (await page("studio"))
+  .replace("<!--phone-->", await Bun.file("src/phone.html").text())
+  .replace("</style>", (await Bun.file("src/phone.css").text()) + "</style>")
+  .replace("/*client*/", () => script);
+function withLibrary(entries: typeof sorted) {
+  const data = JSON.stringify(Object.fromEntries(entries)).replaceAll("<", "\\u003c");
+  return template.replace('id="library">', () => 'id="library">' + data);
+}
+const offline = withLibrary(sorted);
 await Bun.write("out/studio.html", offline);
 const login = (await page("login"))
   .replace("left-icon", await picture("fold"))
   .replace("right-icon", await picture("sunrise"));
-const studio = offline.replace(
+const remote: typeof sorted = [];
+for (let i = 0; i < sorted.length; i += 12) {
+  const chunk = sorted.slice(i, i + 12);
+  const route = "/drawings/" + i + ".json";
+  await Bun.write("out/private" + route, JSON.stringify(Object.fromEntries(chunk)));
+  for (const [id] of chunk) remote.push([id, route]);
+}
+const studio = withLibrary(remote).replace(
   "</header>",
   '<form class="account" method="post" action="/logout"><button>Sign out</button></form></header>',
 );

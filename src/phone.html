@@ -1,0 +1,114 @@
+<dialog aria-labelledby="phone-title" class="phone">
+  <div class="bar">
+    <h2 id="phone-title">Mobile preview</h2>
+    <button type="button" class="close-phone">Close</button>
+  </div>
+  <div class="phone-layout">
+    <div class="device">
+      <svg
+        preserveAspectRatio="xMidYMid slice"
+        viewBox="0 0 600 682"
+        role="img"
+        aria-label="Selected icon on an angled phone"
+      >
+        <defs>
+          <linearGradient id="metal" x2="1" y2="0">
+            <stop stop-color="#898991" />
+            <stop offset=".02" stop-color="#fff" />
+            <stop offset=".08" stop-color="#eee" />
+            <stop offset=".12" stop-color="#44454e" />
+            <stop offset=".17" stop-color="#121215" />
+          </linearGradient>
+          <linearGradient id="edge" x2=".1" y2=".95">
+            <stop stop-color="#06070c" />
+            <stop offset=".1" stop-color="#9e9da8" />
+            <stop offset=".19" stop-color="#111218" />
+            <stop offset=".44" stop-color="#e0e2e7" />
+            <stop offset=".75" stop-color="#33363a" />
+          </linearGradient>
+          <linearGradient id="shade" x2="0" y2="1">
+            <stop stop-color="#000" stop-opacity="0" />
+            <stop offset="1" stop-color="#000" stop-opacity=".36" />
+          </linearGradient>
+        </defs>
+        <rect width="600" height="682" fill="url(#shade)" />
+        <g transform="matrix(.887 -.46 .551 .835 93 203)">
+          <rect x="-27" y="10" width="650" height="1120" rx="109" fill="url(#metal)" />
+          <path d="M-27 186h36v10h-36Z" fill="#797b80" />
+          <g fill="url(#edge)" stroke="#888" stroke-width="2">
+            <rect x="-22" y="285" width="10" height="62" rx="5" />
+            <rect x="-22" y="398" width="11" height="118" rx="6" />
+            <rect x="-22" y="535" width="11" height="118" rx="6" />
+          </g>
+          <rect
+            width="646"
+            height="1120"
+            rx="105"
+            stroke="url(#edge)"
+            stroke-width="9"
+            fill="#08090b"
+          />
+          <rect
+            x="5"
+            y="5"
+            width="636"
+            height="1110"
+            rx="100"
+            stroke="#444448"
+            stroke-width="2"
+            fill="none"
+          />
+          <rect x="23" y="23" width="600" height="1070" rx="84" fill="black" />
+          <path
+            d="M139 22H508Q490 23 490 42Q490 80 450 80H203Q159 80 159 41Q159 22 139 22"
+            fill="#08090b"
+          />
+          <rect x="285" y="44" width="74" height="12" rx="6" fill="#1c1d20" />
+          <circle cx="389" cy="50" r="8" stroke="#131318" stroke-width="3" fill="#000105" />
+          <rect x="226" y="126" width="128" height="132" rx="30" fill="#141a16" />
+          <path
+            fill="#222"
+            d="M265 220L257 231L255 211C210 161 295 116 326 162C353 202 311 233 265 220"
+          />
+          <rect x="381" y="126" width="128" height="132" rx="30" fill="#141a16" />
+          <rect x="403" y="159" width="70" height="64" rx="15" fill="#212121" />
+          <rect class="paper" x="71" y="126" width="128" height="132" rx="30" fill="none" />
+          <image
+            class="installed"
+            x="71"
+            y="126"
+            width="128"
+            height="132"
+            preserveAspectRatio="none"
+          />
+        </g>
+      </svg>
+    </div>
+    <div class="phone-controls">
+      <div class="installed-info">
+        <img width="60" height="60" alt="60 pixel app icon" />
+        <div>
+          <strong class="installed-name"></strong>
+          <div>60 px</div>
+        </div>
+        <label>Backdrop<input type="color" /></label>
+      </div>
+      <div class="phone-actions">
+        <button class="current">Use selection</button>
+        <a class="vector" download>SVG</a>
+        <a class="layers" download>Layers</a>
+      </div>
+      <label class="reference-filter"
+        >References
+        <select>
+          <option value="">All sheets</option>
+          <option value="app">New icons</option>
+          <option value="logo">With lettering</option>
+          <option value="original">Original sheets</option>
+        </select>
+      </label>
+      <output class="notice" role="alert"></output>
+      <div class="examples"></div>
+    </div>
+  </div>
+</dialog>

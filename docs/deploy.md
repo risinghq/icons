@@ -10,7 +10,9 @@ bunx cf deploy --prebuilt
 ```
 
 The [Worker](../cloudflare.config.ts) serves [Icon studio](https://icons.rising.sh).
-It embeds both pages. Keep the output directory private. The standalone
+It embeds both pages. The build also writes reference drawings to
+`out/private/drawings/`. The Worker checks the session before serving any
+drawing. Keep `runWorkerFirst` enabled. Keep the output directory private. The standalone
 HTML file opens without a login.
 
 ## Accounts
