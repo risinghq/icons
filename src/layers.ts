@@ -1,6 +1,9 @@
+import { camera, type cameraLayers } from "./camera";
 import { clip, fill, group, move, path, tileOutline, type Paint } from "./drawing";
 
-export type Layers = {
+export type Layers = TracedLayers | typeof cameraLayers;
+
+type TracedLayers = {
   span: number;
   tile: boolean;
   palette: string[];
@@ -11,7 +14,7 @@ export type Layers = {
 // its output instead of silently dropping geometry.
 export function extractLayers(paths: string, span: number, tile: boolean): Layers {
   const palette: string[] = [];
-  const shapes: Layers["shapes"] = [];
+  const shapes: TracedLayers["shapes"] = [];
   const pattern =
     /<path d="([^"]*)" fill="(#[0-9A-Fa-f]{6})" transform="translate\(([-.\d]+),([-.\d]+)\)"\/>/g;
   const rest = paths.replace(pattern, (_, d: string, paint: string, x: string, y: string) => {
@@ -27,6 +30,10 @@ export function extractLayers(paths: string, span: number, tile: boolean): Layer
 }
 
 export function artwork(data: Layers, palette: readonly Paint[] = data.palette) {
+  if ("model" in data) {
+    if (data.model === "camera") return camera(palette);
+    throw new Error("Unknown drawing model");
+  }
   if (
     !Number.isFinite(data.span) ||
     data.span <= 0 ||

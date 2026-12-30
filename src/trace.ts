@@ -7,7 +7,7 @@ import { tileOutline } from "./drawing";
 
 export type Format = "tile" | "mark" | "mono" | "image";
 
-async function corner(source: Buffer) {
+export async function corner(source: Buffer) {
   const pixel = await sharp(source)
     .toColourspace("srgb")
     .removeAlpha()
