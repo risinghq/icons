@@ -110,14 +110,24 @@ bun run edit trace-shape app14-7 out/editor/app14-7.json n6 --fill-holes
 
 `trace-shape` chooses the largest matching ink component that does not touch the
 canvas edge. `--component 2` selects the second-largest component and
-`--include-edges` admits shapes cropped by the canvas. Pass `--fill-holes` when
-the vector shape is solid underneath later foreground parts: the raster shows a
-hole because those parts cover it, not because the underlying contour is open.
+`--include-edges` admits shapes cropped by the canvas. The target may be a
+single paint node or a uniform group, move or cutout subtree. Replacing a
+subtree collapses it to one filled paint path, which is the right representation
+for traced line art, boolean unions and final silhouettes; use `undo` if that
+loses construction you meant to keep. A cutout target should usually be traced
+without `--fill-holes`, because the traced contour can then own the holes. Pass
+`--fill-holes` only when the vector shape is solid underneath later foreground
+parts: the raster shows a hole because those parts cover it, not because the
+underlying contour is open.
+
 The traced path uses canvas coordinates, so reset a non-identity wrapper
 transform before tracing. `--smooth` controls contour simplification; raise it
 toward 0.8 or 1.2 for a cleaner organic contour and lower it when small corners
-matter. Inspect the proof afterward; tracing copies reference raster artifacts
-as faithfully as it copies the intended contour.
+matter. Pass `--ink` when the node's paint is a gradient or when the automatic
+solid color is not the reference ink. Comma-separated colors form a gradient
+color path, as in `--ink '#ffffff,#ffd2cc'`. Inspect the proof afterward;
+tracing copies reference raster artifacts as faithfully as it copies the
+intended contour.
 
 `publish` writes the scene to the compressed library and refreshes its gallery
 proof. It compacts the palette to the colors still used and rewrites the color
@@ -137,15 +147,42 @@ bun run edit compare app4p-6 out/editor/app4p-6.json --ink '#ffffff'
 ```
 
 The ink report measures coverage, bounding box, center and overlap in canvas
-units. For artwork cropped by the canvas it also reports central overlap, which
-excludes edge-touching ink such as black background corners; use that number
-for the mark itself. When one ink forms several disconnected shapes, the report
-lists the largest central components with their own boxes and centers; use
-those lines rather than the aggregate box for eyes, letters and separated
-marks. It also writes an ink proof beside the comparison. Its panels show the
-reference mask, render mask and overlap: white is agreement, red is missing
-ink and blue is extra ink. Change `--tolerance` when antialiasing or a nearby
+units. Its contour mismatch line is the mean, p90 and maximum distance from one
+ink boundary to the other, also in canvas units; use it to separate a wrong
+outline from a merely misplaced one. For artwork cropped by the canvas it also
+reports central overlap, which excludes edge-touching ink such as black
+background corners; use that number for the mark itself. When one ink forms
+several disconnected shapes, the report lists the largest central components
+with their own boxes and centers; use those lines rather than the aggregate box
+for eyes, letters and separated marks. It also writes an ink proof beside the
+comparison. Its panels show the reference mask, render mask and overlap: white
+is agreement, red is missing ink and blue is extra ink. Comma-separated ink
+follows the color path between gradient stops rather than treating each stop as
+an independent target. Change `--tolerance` when antialiasing or a nearby
 palette color needs a wider or narrower color match.
+
+## Audit shape mismatches
+
+```sh
+bun run shape-audit
+bun run shape-audit --ids app8p-2,app4p-8,app7-1 --limit 20
+```
+
+The shape audit scans every library master once, collects each solid or
+gradient paint material, measures central overlap and contour mismatch against
+its proof, sorts the worst defects first and writes the full table to
+`out/shape-audit.json`. Its defect score is a triage order, not a truth value:
+it combines mean contour distance with missing overlap. A high row says where
+to look; the component lines, ink proof and four-panel comparison say what to
+change.
+
+The audit adapts color tolerance to avoid gradients leaking into nearby tile or
+shadow colors and prints the selected tolerance as `tol`. It skips empty,
+edge-dominated, tile-backdrop and very small materials. Component-count changes such as
+`parts 15->4` often mean several details merged or vanished; coverage changes
+mean the material is too large or too small. Use `--out` for a different JSON
+path. After correcting a row, rerun the targeted command and inspect the
+corrected master at final sizes before publishing.
 
 ## Review the reference sheets
 

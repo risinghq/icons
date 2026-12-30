@@ -44,6 +44,24 @@ test("an ink comparison measures position, size, coverage and overlap", async ()
   expect((await sharp(proof.strip).metadata()).width).toBe(size * 3);
 });
 
+test("a comma-separated ink follows the color path between gradient stops", async () => {
+  const source = await sharp(
+    Buffer.from(
+      svg(
+        '<rect width="100" height="100" fill="black"/><rect x="25" y="25" width="50" height="50" fill="#800080"/>',
+        size,
+      ),
+    ),
+  )
+    .png()
+    .toBuffer();
+  const empty = svg('<rect width="100" height="100" fill="black"/>', size);
+  const gradient = await compareInk(source, empty, "#000000", "#ff0000,#0000ff");
+  const endpoint = await compareInk(source, empty, "#000000", "#ff0000");
+  expect(gradient.reference.coverage).toBeCloseTo(0.25, 2);
+  expect(endpoint.reference.coverage).toBe(0);
+});
+
 test("central ink overlap excludes matching shapes that touch the canvas edge", async () => {
   function source(x: number) {
     return sharp(
@@ -67,6 +85,29 @@ test("central ink overlap excludes matching shapes that touch the canvas edge", 
     "#22ccff",
   );
   expect(proof.centralIou).toBeLessThan(proof.iou);
+});
+
+test("central ink overlap excludes a broad rounded tile backdrop", async () => {
+  const source = await sharp(
+    Buffer.from(
+      svg(
+        '<rect width="100" height="100" fill="black"/><rect x="4" y="4" width="92" height="92" rx="20" fill="#22ccff"/>',
+        size,
+      ),
+    ),
+  )
+    .png()
+    .toBuffer();
+  const proof = await compareInk(
+    source,
+    svg(
+      '<rect width="100" height="100" fill="black"/><rect x="4" y="4" width="92" height="92" rx="20" fill="#22ccff"/>',
+      size,
+    ),
+    "#000000",
+    "#22ccff",
+  );
+  expect(proof.centralIou).toBeUndefined();
 });
 
 test("a new mark can be traced, exported and compared", async () => {

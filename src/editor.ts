@@ -5,7 +5,8 @@ import { Resvg } from "@resvg/resvg-js";
 import type { Drawing, Paint, Shape } from "./drawing";
 import { artwork, sceneLayers, type Layers } from "./layers";
 import { isDrawingId, loadLayers, saveLayers } from "./library";
-import { loadProof, saveProof } from "./proof-store";
+import { saveProof } from "./proof-store";
+import { referencePanel } from "./proof-image";
 import { compactPalette, normalizeColor, type Scene } from "./scene";
 import {
   compare,
@@ -359,28 +360,6 @@ function removeNode(node: Drawing, id: string): Removal {
   return { found: true, node: children.length ? { ...node, children } : null };
 }
 
-function proofImage(proof: string) {
-  const encoded = proof.split(",")[1];
-  if (!encoded) throw new Error("Invalid proof data");
-  return sharp(Buffer.from(encoded, "base64"));
-}
-
-async function referencePanel(id: string) {
-  const pair = proofImage(await loadProof(id));
-  const reference = await pair
-    .clone()
-    .extract({ left: 0, top: 0, width: size, height: size })
-    .png()
-    .toBuffer();
-  const pixel = await pair
-    .clone()
-    .extract({ left: 0, top: 0, width: 1, height: 1 })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-  return { reference, background: "#" + pixel.toString("hex") };
-}
-
 async function proofPair(reference: Buffer, svg: string, background: string, tile: boolean) {
   const rendered = new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().asPng();
   const panel = tile ? rendered : await sharp(rendered).flatten({ background }).png().toBuffer();
@@ -568,6 +547,10 @@ async function compareDrawing(args: string[]) {
       inkStatsText("reference", proof.reference),
       inkStatsText("render", proof.render),
     );
+    if (proof.centralContour?.count)
+      lines.push(
+        `contour mismatch: mean ${proof.centralContour.mean.toFixed(1)}; p90 ${proof.centralContour.p90.toFixed(1)}; max ${proof.centralContour.max.toFixed(1)}`,
+      );
     const delta = inkDeltaText(proof.reference, proof.render);
     if (delta) lines.push(delta);
     lines.push(...inkComponentLines(proof.referenceComponents, proof.renderComponents));
@@ -965,16 +948,58 @@ function transformedOwners(node: Drawing, id: string, owners: string[] = []): st
   }
 }
 
-function solidNodePaint(data: Scene, node: Drawing, id: string) {
-  if (node.kind !== "paint") throw new Error(id + " is not a paint node");
-  if (node.line) throw new Error("trace-shape replaces filled shapes, not stroked paths");
-  if (typeof node.paint !== "string" || !/^\d+$/.test(node.paint))
-    throw new Error(id + " does not use one solid palette color");
-  const ink = data.palette[Number(node.paint)];
-  if (!/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(ink ?? ""))
-    throw new Error(id + " uses unknown palette color " + node.paint);
-  if (ink.length === 9) throw new Error("trace-shape needs an opaque solid color");
+function validateTraceTarget(node: Drawing, id: string) {
+  if (node.kind === "paint") return;
+  if (node.kind !== "group" && node.kind !== "move" && node.kind !== "cutout")
+    throw new Error("trace-shape cannot replace a " + node.kind + " subtree such as " + id);
+  if (node.kind !== "group") validateTraceTarget(node.child, id);
+  else for (const child of node.children) validateTraceTarget(child, id);
+}
+
+function uniformTraceInk(data: Scene, node: Drawing, id: string) {
+  validateTraceTarget(node, id);
+  const paints = new Map<string, string>();
+
+  function visit(part: Drawing) {
+    if (part.kind === "paint") {
+      if (typeof part.paint !== "string" || !/^\d+$/.test(part.paint))
+        throw new Error(id + " does not use one solid palette color; pass --ink explicitly");
+      const ink = data.palette[Number(part.paint)];
+      if (!/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(ink ?? ""))
+        throw new Error(id + " uses unknown palette color " + part.paint);
+      if (ink.length === 9) throw new Error("trace-shape needs opaque colors");
+      paints.set(ink, part.paint);
+    } else if (part.kind === "group") for (const child of part.children) visit(child);
+    else visit(part.child);
+  }
+
+  visit(node);
+  if (paints.size !== 1)
+    throw new Error(id + " uses " + paints.size + " ink colors; trace a smaller subtree");
+  const [ink, paint] = [...paints.entries()][0];
+  return { ink, paint };
+}
+
+function explicitTraceInk(value: string) {
+  const ink = value
+    .split(",")
+    .map((part) => normalizeColor(part.trim()))
+    .join(",");
+  for (const part of ink.split(",")) {
+    if (!/^#[0-9a-f]{6}(?:[0-9a-f]{2})?$/i.test(part))
+      throw new Error("--ink needs #rrggbb colors, optionally joined by commas");
+    if (part.length === 9) throw new Error("trace-shape needs opaque colors");
+  }
   return ink;
+}
+
+function traceMaterial(data: Scene, node: Drawing, id: string, explicit?: string) {
+  validateTraceTarget(node, id);
+  const uniform = node.kind !== "paint" || !explicit ? uniformTraceInk(data, node, id) : undefined;
+  return {
+    ink: explicit ?? uniform!.ink,
+    paint: node.kind === "paint" ? undefined : uniform!.paint,
+  };
 }
 
 function requireCanvasCoordinates(data: Scene, id: string) {
@@ -991,7 +1016,13 @@ async function traceShapeDrawing(args: string[]) {
     throw new Error("trace-shape needs a reference drawing id, file and node id");
   const original = await readScene(file);
   const target = find(original.drawing, targetId);
-  const ink = solidNodePaint(original, target, targetId);
+  const explicitInk = option(args, "--ink");
+  const material = traceMaterial(
+    original,
+    target,
+    targetId,
+    explicitInk ? explicitTraceInk(explicitInk) : undefined,
+  );
   requireCanvasCoordinates(original, targetId);
 
   const { reference, background } = await referencePanel(id);
@@ -999,7 +1030,7 @@ async function traceShapeDrawing(args: string[]) {
   const tolerance = Number(option(args, "--tolerance") ?? 64);
   const component = Number(option(args, "--component") ?? 1) - 1;
   const smooth = Number(option(args, "--smooth") ?? 0.55);
-  const traced = traceInk(originalPixels, ink, {
+  const traced = traceInk(originalPixels, material.ink, {
     tolerance,
     component,
     smooth,
@@ -1011,9 +1042,27 @@ async function traceShapeDrawing(args: string[]) {
   const beforeError = rgbError(originalPixels, beforePixels);
   await mutate(file, (data) => {
     const node = find(data.drawing, targetId);
-    solidNodePaint(data, node, targetId);
+    const replacement = traceMaterial(
+      data,
+      node,
+      targetId,
+      explicitInk ? explicitTraceInk(explicitInk) : undefined,
+    );
     requireCanvasCoordinates(data, targetId);
-    if (node.kind === "paint") (node as { shape: Shape }).shape = { kind: "path", d: traced.d };
+    const shape: Shape = { kind: "path", d: traced.d };
+    if (node.kind === "paint") {
+      (node as { shape: Shape }).shape = shape;
+      delete (node as { line?: unknown }).line;
+      return;
+    }
+
+    const paint: Drawing = { kind: "paint", shape, paint: replacement.paint!, id: targetId };
+    if (data.drawing.id === targetId) {
+      (data as { drawing: Drawing }).drawing = paint;
+      return;
+    }
+    if (!replaceNode(data.drawing, targetId, paint))
+      throw new Error("Could not replace " + targetId);
   });
   const updated = await readScene(file);
   const afterPixels = await renderPixels(drawingSvg(id, updated), background);
@@ -1082,14 +1131,14 @@ function usage() {
   bun src/editor.ts open <id> [file] [--replace]
   bun src/editor.ts inspect <file>
   bun src/editor.ts render <file> [--size px] [--grid] [--svg out.svg] [--png out.png]
-  bun src/editor.ts compare <id> <file> [--out comparison.png] [--ink #rrggbb] [--tolerance n] [--ink-out ink.png]
+  bun src/editor.ts compare <id> <file> [--out comparison.png] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--ink-out ink.png]
   bun src/editor.ts set <file> <node> <property.path> <json-or-string>
   bun src/editor.ts palette <file> <index> <#rrggbb|#rrggbbaa>
   bun src/editor.ts add <file> <group> <node-json|@file> [index]
   bun src/editor.ts transform <file> <node> <x> <y> <scale|sx,sy> <angle> [pivot-x pivot-y]
   bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--rounds n]
   bun src/editor.ts fit-path <id> <file> <node> [--indexes n,n] [--step n] [--rounds n]
-  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--tolerance n] [--smooth n]
+  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--smooth n]
   bun src/editor.ts reorder <file> <node> <index>
   bun src/editor.ts remove <file> <node>
   bun src/editor.ts undo <file>

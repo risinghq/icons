@@ -377,6 +377,87 @@ test("trace-shape copies a reference ink contour and reports connected component
   }
 });
 
+test("trace-shape replaces uniform cutout and group subtrees", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-trace-subtree-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#dd0000", "#22ccff", "#ffee00"],
+      drawing: {
+        kind: "group",
+        children: [
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 0, y: 0, width: 100, height: 100, rx: 0 },
+            paint: "0",
+          },
+          {
+            kind: "cutout",
+            holes: [{ kind: "path", d: "M34 50L38 50L34 54Z" }],
+            child: {
+              kind: "paint",
+              shape: { kind: "ellipse", cx: 30, cy: 50, rx: 14, ry: 14 },
+              paint: "1",
+            },
+          },
+          {
+            kind: "group",
+            children: [
+              {
+                kind: "paint",
+                shape: { kind: "path", d: "M65 20L65 45" },
+                paint: "2",
+                line: { width: 4, cap: "round" },
+              },
+              {
+                kind: "paint",
+                shape: { kind: "path", d: "M75 20L75 45" },
+                paint: "2",
+                line: { width: 4, cap: "round" },
+              },
+            ],
+          },
+        ],
+      },
+    };
+    writeFileSync(join(library, "94.json.gz"), gzipSync(JSON.stringify({ "94-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#dd0000"/><circle cx="30" cy="50" r="16" fill="#22ccff"/><path d="M30 50L48 38L48 62Z" fill="#dd0000"/><path d="M60 25L70 35L80 25" fill="none" stroke="#ffee00" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "94.json.gz"),
+      gzipSync(JSON.stringify({ "94-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "94-1", file).exitCode).toBe(0);
+    const cutout = run(cwd, env, "trace-shape", "94-1", file, "n3");
+    expect(cutout.exitCode, cutout.stderr.toString()).toBe(0);
+    let edited = JSON.parse(readFileSync(file, "utf8"));
+    expect(findNode(edited.drawing, "n3")?.shape?.kind).toBe("path");
+
+    const group = run(cwd, env, "trace-shape", "94-1", file, "n5");
+    expect(group.exitCode, group.stderr.toString()).toBe(0);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, group.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]));
+    edited = JSON.parse(readFileSync(file, "utf8"));
+    expect(findNode(edited.drawing, "n5")?.shape?.kind).toBe("path");
+    expect(findNode(edited.drawing, "n5")?.paint).toBe("2");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("opening a recipe master preserves its rendered pixels exactly", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "icon-editor-recipe-"));
   try {

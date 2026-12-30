@@ -77,21 +77,52 @@ export type InkComponents = {
 };
 
 function inkTarget(ink: string) {
-  const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/i.exec(ink);
-  if (!match) throw new Error("ink must be a #rrggbb or #rrggbbaa color");
-  return match.slice(1, 4).map((channel) => parseInt(channel, 16));
+  const targets = ink.split(",").map((part) => {
+    const match = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})(?:[0-9a-f]{2})?$/i.exec(part);
+    if (!match) throw new Error("ink must be #rrggbb colors, optionally joined by commas");
+    return match.slice(1, 4).map((channel) => parseInt(channel, 16));
+  });
+  if (targets.length > 8) throw new Error("ink accepts at most 8 colors");
+  return targets;
+}
+
+function pointDistanceSquared(point: number[], target: number[]) {
+  return (point[0] - target[0]) ** 2 + (point[1] - target[1]) ** 2 + (point[2] - target[2]) ** 2;
+}
+
+function segmentDistanceSquared(point: number[], start: number[], end: number[]) {
+  const direction = end.map((channel, index) => channel - start[index]);
+  const length = direction.reduce((total, channel) => total + channel * channel, 0);
+  if (!length) return pointDistanceSquared(point, start);
+  const offset = point.map((channel, index) => channel - start[index]);
+  const projection = direction.reduce(
+    (total, channel, index) => total + channel * offset[index],
+    0,
+  );
+  const t = Math.max(0, Math.min(1, projection / length));
+  return pointDistanceSquared(
+    point,
+    start.map((channel, index) => channel + direction[index] * t),
+  );
+}
+
+function inkDistanceSquared(point: number[], targets: number[][]) {
+  let best = pointDistanceSquared(point, targets[0]);
+  for (let index = 1; index < targets.length; index++) {
+    best = Math.min(best, segmentDistanceSquared(point, targets[index - 1], targets[index]));
+  }
+  return best;
 }
 
 function inkMask(data: Buffer, ink: string, tolerance: number) {
-  const [red, green, blue] = inkTarget(ink);
+  const targets = inkTarget(ink);
   const limit = tolerance * tolerance;
   const mask = new Uint8Array(size * size);
 
   for (let pixel = 0; pixel < size * size; pixel++) {
     const at = pixel * 3;
-    const distance =
-      (data[at] - red) ** 2 + (data[at + 1] - green) ** 2 + (data[at + 2] - blue) ** 2;
-    mask[pixel] = distance <= limit ? 1 : 0;
+    const point = [data[at], data[at + 1], data[at + 2]];
+    mask[pixel] = inkDistanceSquared(point, targets) <= limit ? 1 : 0;
   }
   return mask;
 }
@@ -111,7 +142,6 @@ export function measureInkComponents(data: Buffer, ink: string, tolerance: numbe
     totals.push({ x: 0, y: 0 });
     boxes.push({ left: size, top: size, right: -1, bottom: -1 });
     let count = 0;
-    let touchesEdge = false;
 
     for (let at = 0; at < queue.length; at++) {
       const pixel = queue[at];
@@ -124,7 +154,6 @@ export function measureInkComponents(data: Buffer, ink: string, tolerance: numbe
       boxes[label].top = Math.min(boxes[label].top, y);
       boxes[label].right = Math.max(boxes[label].right, x);
       boxes[label].bottom = Math.max(boxes[label].bottom, y);
-      if (x === 0 || y === 0 || x === size - 1 || y === size - 1) touchesEdge = true;
 
       for (const [dx, dy] of [
         [1, 0],
@@ -142,10 +171,15 @@ export function measureInkComponents(data: Buffer, ink: string, tolerance: numbe
       }
     }
 
+    const margin = 2;
     components.push({
       label,
       count,
-      touchesEdge,
+      touchesEdge:
+        boxes[label].left <= margin ||
+        boxes[label].top <= margin ||
+        boxes[label].right >= size - margin - 1 ||
+        boxes[label].bottom >= size - margin - 1,
       center: [totals[label].x / count, totals[label].y / count],
       box: [
         boxes[label].left,
@@ -192,12 +226,28 @@ function measureInk(data: Buffer, ink: string, tolerance: number) {
   return { mask, stats };
 }
 
-function centralInkMask(measured: InkComponents) {
-  const central = new Set(
-    measured.components
-      .filter((part) => !part.touchesEdge && part.count >= 8)
-      .map((part) => part.label),
+function broadBackdrop(part: InkComponent) {
+  return (
+    part.count / (size * size) > 0.2 && part.box[2] >= size * 0.85 && part.box[3] >= size * 0.85
   );
+}
+
+function centralInkComponents(measured: InkComponents) {
+  return measured.components.filter(
+    (part) => !part.touchesEdge && !broadBackdrop(part) && part.count >= 8,
+  );
+}
+
+export function centralInkMeasurement(measured: InkComponents) {
+  const central = centralInkComponents(measured);
+  return {
+    parts: central.length,
+    coverage: central.reduce((total, part) => total + part.count, 0) / (size * size),
+  };
+}
+
+function centralInkMask(measured: InkComponents) {
+  const central = new Set(centralInkComponents(measured).map((part) => part.label));
   if (!central.size) return undefined;
   const mask = new Uint8Array(measured.mask.length);
   for (let pixel = 0; pixel < measured.mask.length; pixel++)
@@ -247,14 +297,65 @@ function inkMatch(original: Buffer, result: Buffer, ink: string, tolerance: numb
   return { before, after, difference };
 }
 
-export async function compareInk(
-  reference: Buffer,
-  drawing: string,
-  background: string,
-  ink: string,
-  tolerance = 64,
-) {
-  const { original, result } = await rasters(reference, drawing, background);
+function distanceField(mask: Uint8Array) {
+  const missing = 1e6;
+  const diagonal = Math.SQRT2;
+  const distance = new Float32Array(mask.length);
+  for (let pixel = 0; pixel < mask.length; pixel++) distance[pixel] = mask[pixel] ? 0 : missing;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const pixel = y * size + x;
+      if (!distance[pixel]) continue;
+      let best = distance[pixel];
+      if (x) best = Math.min(best, distance[pixel - 1] + 1);
+      if (y) best = Math.min(best, distance[pixel - size] + 1);
+      if (x && y) best = Math.min(best, distance[pixel - size - 1] + diagonal);
+      if (x < size - 1 && y) best = Math.min(best, distance[pixel - size + 1] + diagonal);
+      distance[pixel] = best;
+    }
+  }
+
+  for (let y = size - 1; y >= 0; y--) {
+    for (let x = size - 1; x >= 0; x--) {
+      const pixel = y * size + x;
+      if (!distance[pixel]) continue;
+      let best = distance[pixel];
+      if (x < size - 1) best = Math.min(best, distance[pixel + 1] + 1);
+      if (y < size - 1) best = Math.min(best, distance[pixel + size] + 1);
+      if (x < size - 1 && y < size - 1)
+        best = Math.min(best, distance[pixel + size + 1] + diagonal);
+      if (x && y < size - 1) best = Math.min(best, distance[pixel + size - 1] + diagonal);
+      distance[pixel] = best;
+    }
+  }
+  return distance;
+}
+
+function contourDifference(original: Uint8Array, result: Uint8Array) {
+  if (!original.some(Boolean) || !result.some(Boolean)) return undefined;
+  const originalDistance = distanceField(original);
+  const resultDistance = distanceField(result);
+  const values: number[] = [];
+
+  for (let pixel = 0; pixel < original.length; pixel++) {
+    if (original[pixel] && !result[pixel]) values.push(resultDistance[pixel]);
+    if (result[pixel] && !original[pixel]) values.push(originalDistance[pixel]);
+  }
+  values.sort((a, b) => a - b);
+  if (!values.length) return { count: 0, mean: 0, p90: 0, max: 0 };
+
+  const scale = 100 / size;
+  const mean = values.reduce((total, value) => total + value, 0) / values.length;
+  return {
+    count: values.length,
+    mean: mean * scale,
+    p90: values[Math.floor((values.length - 1) * 0.9)] * scale,
+    max: values[values.length - 1] * scale,
+  };
+}
+
+export function analyzeInk(original: Buffer, result: Buffer, ink: string, tolerance = 64) {
   const match = inkMatch(original, result, ink, tolerance);
   const referenceMeasured = measureInkComponents(original, ink, tolerance);
   const renderMeasured = measureInkComponents(result, ink, tolerance);
@@ -265,6 +366,30 @@ export async function compareInk(
     beforeCentral || afterCentral
       ? inkDifference(beforeCentral ?? empty, afterCentral ?? empty)
       : undefined;
+  const contour =
+    beforeCentral || afterCentral
+      ? contourDifference(beforeCentral ?? empty, afterCentral ?? empty)
+      : undefined;
+
+  return {
+    match,
+    referenceMeasured,
+    renderMeasured,
+    central,
+    contour,
+  };
+}
+
+export async function compareInk(
+  reference: Buffer,
+  drawing: string,
+  background: string,
+  ink: string,
+  tolerance = 64,
+) {
+  const { original, result } = await rasters(reference, drawing, background);
+  const analysis = analyzeInk(original, result, ink, tolerance);
+  const { match, referenceMeasured, renderMeasured, central, contour } = analysis;
   const panels = [
     inkPanel(match.before.mask),
     inkPanel(match.after.mask),
@@ -284,6 +409,7 @@ export async function compareInk(
     union: match.difference.union,
     iou: match.difference.iou,
     centralIou: central?.iou,
+    centralContour: contour,
   };
 }
 

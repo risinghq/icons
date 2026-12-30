@@ -5,6 +5,7 @@
   "scripts": {
     "studio": "bun src/build-studio.ts",
     "audit": "bun src/audit.ts",
+    "shape-audit": "bun src/shape-audit.ts",
     "collection": "bun src/collection.ts",
     "atlas": "bun src/atlas.ts",
     "trace": "bun src/trace.ts",
