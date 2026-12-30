@@ -108,11 +108,27 @@ const blocks = group(
   box(52, 53, 35, 29, 8, pearl),
   box(34, 35, 29, 30, 14, mist),
 );
+function coin(x: number, y: number, r: number) {
+  return group(
+    dot(x, y, r, linear("#ffff8d", "#e88611")),
+    dot(x, y, r * 0.73, roundLight("#87460d", "#431900")),
+    ring(x, y, r * 0.82, r * 0.085, "#ffbd3d"),
+  );
+}
 const hub = group(
-  ring(50, 50, 28, 10, gold),
-  dot(50, 50, 22, "#461c07"),
-  shape("M36 46L44 49L50 40L57 49L64 46L61 57H39Z", gold),
-  repeat(4, place(dot(50, 12, 8, gold), 50, 50, 1, 45)),
+  coin(50, 50, 31),
+  shape("M35 44L43 48L50 39L57 48L65 44L62 60H38Z", gold),
+  gleam(50, 52, 3, "#663400"),
+  eyes(50, 54, 16, 1.2, "#8e5200"),
+  ...[-1, 1].map((side) =>
+    group(
+      coin(50 + side * 30, 50 - side * 31, 10),
+      gleam(50 + side * 30, 50 - side * 31, 4, gold),
+      gleam(50 + side * 38, 50 - side * 14, 6, snow),
+    ),
+  ),
+  shape("M12 13L19 6L28 13L26 23L16 20Z", sky),
+  shape("M72 81L76 74L86 74L91 82L84 91L76 91Z", linear("#ed8ae5", "#ebc5ff")),
 );
 const pulse = "M6 46H21Q25 46 32 28Q39 17 44 40Q50 58 56 34Q63 13 69 26L78 44H95V50H6Z";
 const ripple = group(
@@ -275,9 +291,9 @@ export const badges: Record<number, Drawing> = {
     ring(50, 50, 29, 6, linear("#ffffff", "#9da3b6")),
   ),
   16: panel(
-    linear("#87c833", "#235e2d"),
-    dot(50, 50, 46, "#22412b"),
-    ring(50, 50, 38, 6, "#144727"),
+    linear("#34df62", "#23aa39"),
+    dot(50, 50, 41, night),
+    ring(50, 50, 39, 2, "#2d3032"),
     lift(hub),
   ),
   17: panel(linear("#ffb692", "#d661ff"), lift(shape("M22 73L35 27H80L70 61H40L34 73Z", snow))),

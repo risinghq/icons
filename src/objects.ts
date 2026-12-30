@@ -293,9 +293,12 @@ const buffalo = group(
 );
 const pinSmall = place(pin(sky, ice), 73, 34, 0.42);
 const comet = group(
-  shape("M32 75Q19 42 42 34Q47 19 58 33Q84 34 76 78Z", grape),
-  eyes(54, 52, 12, 4, snow),
+  dot(40, 38, 5, grape),
+  dot(49, 34, 5, grape),
+  shape("M20 61Q19 48 38 39C67 26 79 52 74 83Q47 109 20 75Z", linear("#4507ad", "#310575")),
+  place(eyes(53, 59, 13, 4.8, snow), 50, 50, 1, -16),
 );
+const shell = "M25 51C23 37 39 27 53 34C74 4 77 48 62 64C49 80 27 72 25 51Z";
 const rainbowPin = group(pin(ocean, snow), eyes(51, 42, 14, 4, violet));
 const enamel = linear("#936bff", "#f4e1ff");
 const magenta = linear("#d102b2", "#f62bfb");
@@ -362,10 +365,16 @@ export const objects: Record<number, Drawing> = {
   27: panel(snow, lift(kitty)),
   28: walk,
   29: panel(
-    ice,
+    linear("#fff", "#edf5ff"),
     clip(
-      group(rainbow(), dot(33, 55, 44, enamel), place(comet, 48, 51, 1.35, -15)),
-      ellipse(50, 48, 33, 40),
+      group(
+        dot(52, 50, 48, sky),
+        dot(36, 55, 37, enamel),
+        dot(82, 29, 23, linear("#ffe668", "#ff7eae")),
+        dot(84, 71, 27, linear("#c0ff58", "#fff797")),
+        comet,
+      ),
+      ellipse(53, 50, 32, 40),
     ),
   ),
   30: panel(
@@ -539,10 +548,16 @@ export const objects: Record<number, Drawing> = {
   116: panel("#ff6640", eyes(48, 28, 19, 5, white), line("M29 47Q40 71 60 47Q64 98 32 72", 9)),
   119: panel(
     "#ff6363",
-    line(blob, 6, black),
-    shape(blob),
-    eyes(42, 43, 10, 5),
-    eyes(42, 43, 10, 2, white),
+    place(shape(shell, black), 52, 54, 1.07),
+    line(shell, 7, black),
+    shape(shell),
+    place(
+      group(dot(38, 44, 5.5, black), dot(47, 44, 5.5, black), dot(37, 43, 1.5), dot(46, 43, 1.5)),
+      50,
+      50,
+      1,
+      12,
+    ),
   ),
   120: panel(
     sky,

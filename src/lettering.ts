@@ -3,12 +3,12 @@ import { group, move, type Paint } from "./drawing";
 import { shape, white } from "./forms";
 import { readFileSync } from "node:fs";
 
-const inter = create(
-  readFileSync(
-    import.meta.dir +
-      "/../node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2",
-  ),
-) as Font;
+function face(name: string) {
+  const directory = import.meta.dir + "/../node_modules/@fontsource-variable/" + name + "/files/";
+  return create(readFileSync(directory + name + "-latin-wght-normal.woff2")) as Font;
+}
+
+const fonts = { sans: face("inter"), serif: face("source-serif-4") };
 
 export function lettering(
   text: string,
@@ -18,8 +18,9 @@ export function lettering(
   height: number,
   weight = 700,
   ink: Paint = white,
+  faceName: keyof typeof fonts = "sans",
 ) {
-  const run = inter.getVariation({ wght: weight }).layout(text);
+  const run = fonts[faceName].getVariation({ wght: weight }).layout(text);
   const { minX, minY, maxX, maxY } = run.bbox;
   if (!(maxX > minX && maxY > minY) || run.glyphs.some((glyph) => glyph.id === 0))
     throw new Error("Unsupported lettering: " + text);

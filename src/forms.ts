@@ -9,6 +9,8 @@ import {
   move,
   tile,
   shadow,
+  clip,
+  soften,
   glow,
   type Drawing,
   type Paint,
@@ -53,6 +55,10 @@ export const cloudPath =
   "M18 70C2 63 7 40 19 36C18 21 32 14 42 18C54 5 71 14 74 26C89 25 97 40 90 52C97 65 82 80 72 79C66 93 46 94 40 83C27 87 18 79 18 70Z";
 export const ghostPath = "M15 72V48C15 3 80 1 83 43L89 71Q89 84 72 78Q56 94 39 83Q14 94 15 72Z";
 export const boltPath = "M27 16H79L56 44H69L26 88L39 56H26L41 35H22Z";
+
+export function rim(outline: string, color: string, width: number, blur: number) {
+  return clip(soften(line(outline, width, color), blur), path(outline));
+}
 
 export function pupil(x: number, y: number, r: number, ink: Paint = black) {
   return group(
