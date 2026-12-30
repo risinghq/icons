@@ -38,25 +38,39 @@ test("bird silhouettes keep identical coverage when reversed", () => {
     }
 });
 
-test("the camera export matches the gallery and preserves the source shading", async () => {
-  const id = "app1-4";
-  const layers = await loadLayers(id);
-  const svg = renderIcon(id, () => artwork(layers), 1024);
-  const packed = await Bun.file(import.meta.dir + "/../proofs/app1.json.gz").bytes();
-  const pair = JSON.parse(gunzipSync(packed).toString())[id];
-  const proof = sharp(Buffer.from(pair.split(",")[1], "base64"));
-  const reference = await proof
-    .clone()
-    .extract({ left: 0, top: 0, width: size, height: size })
-    .png()
-    .toBuffer();
+for (const [id, limit] of [
+  ["app1-4", 4.5],
+  ["app7-5", 4],
+  ["app11-1", 9],
+  ["app4p-7", 3],
+  ["app17p-4", 2],
+] as const)
+  test(id + " matches the gallery and preserves source detail", async () => {
+    const layers = await loadLayers(id);
+    const svg = renderIcon(id, () => artwork(layers), 1024);
+    const packed = await Bun.file(
+      import.meta.dir + "/../proofs/" + id.split("-")[0] + ".json.gz",
+    ).bytes();
+    const pair = JSON.parse(gunzipSync(packed).toString())[id];
+    const proof = sharp(Buffer.from(pair.split(",")[1], "base64"));
+    const reference = await proof
+      .clone()
+      .extract({ left: 0, top: 0, width: size, height: size })
+      .png()
+      .toBuffer();
 
-  const { strip, error } = await compare(reference, svg, "#747474");
-  expect(error).toBeLessThan(4.5);
-  const panels = await sharp(strip)
-    .extract({ left: 0, top: 0, width: 2 * size, height: size })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-  expect(panels.equals(await proof.removeAlpha().raw().toBuffer())).toBe(true);
-});
+    const background = await proof
+      .clone()
+      .extract({ left: size, top: 0, width: 1, height: 1 })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    const { strip, error } = await compare(reference, svg, "#" + background.toString("hex"));
+    expect(error).toBeLessThan(limit);
+    const panels = await sharp(strip)
+      .extract({ left: 0, top: 0, width: 2 * size, height: size })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+    expect(panels.equals(await proof.removeAlpha().raw().toBuffer())).toBe(true);
+  });

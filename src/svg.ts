@@ -134,6 +134,16 @@ class Document {
         });
         return `<g mask="${ref}">${this.draw(node.child, radius)}</g>`;
       }
+      case "screen":
+        return `<g style="mix-blend-mode:screen">${this.draw(node.child, radius)}</g>`;
+      case "soften": {
+        const ref = this.define(
+          node,
+          (id) =>
+            `<filter id="${id}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${finite("blur", node.radius)}"/></filter>`,
+        );
+        return `<g filter="${ref}">${this.draw(node.child, radius)}</g>`;
+      }
       case "shadow": {
         const ref = this.define(node.light, (id) => filter(id, node.light));
         return `<g filter="${ref}">${this.draw(node.child, radius)}</g>`;

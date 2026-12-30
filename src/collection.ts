@@ -1,10 +1,7 @@
 import { loadIcon } from "./catalog";
 import sharp from "sharp";
-import { cameraLayers } from "./camera";
-import { corner, trace, type Format } from "./trace";
+import { trace, type Format } from "./trace";
 import { compare } from "./compare";
-import { renderIcon } from "./svg";
-import { artwork, type Layers } from "./layers";
 
 type Crop = [x: number, y: number, width: number, height?: number];
 type Sheet = [file: string, mode: Format, crops: Crop[]];
@@ -140,8 +137,6 @@ const recipes: Record<string, string> = {
   "app17p-4": "goose",
 };
 
-const constructed: Record<string, Layers> = { "app1-4": cameraLayers };
-
 async function collect(folder: string) {
   const results = [];
   for (const sheet of [...sheets, ...lockups]) {
@@ -155,11 +150,7 @@ async function collect(folder: string) {
     for (const [index, box] of crops.entries()) {
       const id = prefix + "-" + (index + 1);
       const sample = await crop(source, scale, box);
-      const { layers, background } = constructed[id]
-        ? { layers: constructed[id], background: await corner(sample) }
-        : await trace(sample, mode);
-      if (mode === "mono") layers.palette.fill("#ffffff");
-      const drawing = renderIcon(id, () => artwork(layers), 1024);
+      const { layers, background, drawing } = await trace(sample, mode, id);
       const { strip, error } = await compare(sample, drawing, background);
 
       const base = "out/collection/" + id;

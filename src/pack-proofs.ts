@@ -1,3 +1,5 @@
+import { artwork } from "./layers";
+import { renderIcon } from "./svg";
 import sharp from "sharp";
 import { gzipSync } from "node:zlib";
 import { size } from "./compare";
@@ -8,7 +10,12 @@ for await (const sheet of sheets()) {
   const ids = Object.keys(sheet);
   for (const id of ids) {
     const folder = /^\d/.test(id) ? "atlas" : "collection";
-    const pair = await sharp("out/" + folder + "/" + id + ".png")
+    const base = "out/" + folder + "/" + id;
+    const expected = await Bun.file(base + ".svg").text();
+    const actual = renderIcon(id, () => artwork(sheet[id]), 1024);
+    if (expected !== actual) throw new Error("Rebuild the comparison and library for " + id);
+
+    const pair = await sharp(base + ".png")
       .extract({ left: 0, top: 0, width: size * 2, height: size })
       .webp({ lossless: true })
       .toBuffer();

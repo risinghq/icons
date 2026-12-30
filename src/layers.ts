@@ -1,7 +1,9 @@
+import { drawModel, type Model } from "./models";
+import { surface, type Surface } from "./surface";
 import { camera, type cameraLayers } from "./camera";
 import { clip, fill, group, move, path, tileOutline, type Paint } from "./drawing";
 
-export type Layers = TracedLayers | typeof cameraLayers;
+export type Layers = TracedLayers | Model | Surface | typeof cameraLayers;
 
 type TracedLayers = {
   span: number;
@@ -10,27 +12,10 @@ type TracedLayers = {
   shapes: { color: number; x: number; y: number; d: string }[];
 };
 
-// Only the pinned vectorizer's translated paths enter here. Reject changes to
-// its output instead of silently dropping geometry.
-export function extractLayers(paths: string, span: number, tile: boolean): Layers {
-  const palette: string[] = [];
-  const shapes: TracedLayers["shapes"] = [];
-  const pattern =
-    /<path d="([^"]*)" fill="(#[0-9A-Fa-f]{6})" transform="translate\(([-.\d]+),([-.\d]+)\)"\/>/g;
-  const rest = paths.replace(pattern, (_, d: string, paint: string, x: string, y: string) => {
-    if (!d) return "";
-    let color = palette.indexOf(paint);
-    if (color === -1) color = palette.push(paint) - 1;
-    shapes.push({ d, color, x: Number(x), y: Number(y) });
-    return "";
-  });
-  if (rest.trim() || !shapes.length)
-    throw new Error("Expected translated paths from the vectorizer");
-  return { span, tile, palette, shapes };
-}
-
 export function artwork(data: Layers, palette: readonly Paint[] = data.palette) {
   if ("model" in data) {
+    if (data.model === "recipe") return drawModel(data, palette);
+    if (data.model === "surface") return surface(data, palette);
     if (data.model === "camera") return camera(palette);
     throw new Error("Unknown drawing model");
   }

@@ -1,3 +1,4 @@
+import { trace } from "./trace";
 import { test, expect } from "bun:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -58,4 +59,17 @@ test("a new mark can be traced, exported and compared", async () => {
   } finally {
     rmSync(cwd, { recursive: true });
   }
+});
+
+test("a thin ink stroke survives a mostly empty square", async () => {
+  const source = svg(
+    '<rect width="100" height="100" fill="white"/><rect x="49" y="20" width="2" height="60" fill="black"/>',
+    size,
+  );
+  const { drawing, background } = await trace(
+    await sharp(Buffer.from(source)).png().toBuffer(),
+    "mono",
+  );
+  const { error } = await compare(Buffer.from(source), drawing, background);
+  expect(error).toBeLessThan(1);
 });
