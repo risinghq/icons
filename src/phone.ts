@@ -1,3 +1,4 @@
+import { drawingGroup, drawings } from "./assets";
 import { artwork, type Layers } from "./layers";
 import { renderIcon } from "./svg";
 
@@ -60,33 +61,17 @@ async function thumbnail(button: HTMLButtonElement, id: string, layers: Layers) 
   };
 }
 
-type Index = Record<string, Layers | string>;
-const chunks = new Map<string, Promise<Record<string, Layers>>>();
-
-async function load(button: HTMLButtonElement, entry: Layers | string) {
+async function load(button: HTMLButtonElement) {
   const id = button.title;
   button.disabled = true;
   try {
-    if (typeof entry !== "string") return await thumbnail(button, id, entry);
-    if (!chunks.has(entry)) {
-      chunks.set(
-        entry,
-        fetch(entry).then((response) => {
-          if (response.status === 401)
-            notice.textContent = "Session expired. Save your recipe and sign in again.";
-          if (!response.ok) throw new Error("Cannot load drawings");
-          return response.json();
-        }),
-      );
-    }
-    const data = await chunks.get(entry)!;
-    await thumbnail(button, id, data[id]);
-  } catch {
-    if (typeof entry === "string") chunks.delete(entry);
+    await thumbnail(button, id, await drawings.get(id));
+  } catch (error) {
+    notice.textContent = String(error);
     button.textContent = "Retry";
     button.onclick = () => {
       button.replaceChildren(new Image(), caption(id));
-      void load(button, entry);
+      void load(button);
     };
   } finally {
     button.disabled = false;
@@ -97,14 +82,14 @@ function caption(id: string) {
   return /^\d/.test(id) ? "R" + id : id.replace("app", "").replace("logo", "L");
 }
 
-function browse(library: Index) {
+function browse() {
   const observer = new IntersectionObserver(
     (entries) => {
       for (const { isIntersecting, target } of entries) {
         if (!isIntersecting) continue;
         observer.unobserve(target);
         const button = target as HTMLButtonElement;
-        void load(button, library[button.title]);
+        void load(button);
       }
     },
     { root: examples, rootMargin: "180px" },
@@ -114,9 +99,8 @@ function browse(library: Index) {
     observer.disconnect();
     examples.replaceChildren();
     examples.scrollTop = 0;
-    for (const id of Object.keys(library)) {
-      const group = /^\d/.test(id) ? "original" : id.startsWith("logo") ? "logo" : "app";
-      if (filter.value && filter.value !== group) continue;
+    for (const id of drawings.ids) {
+      if (filter.value && filter.value !== drawingGroup(id)) continue;
 
       const button = document.createElement("button");
       button.setAttribute("aria-pressed", "false");
@@ -146,8 +130,7 @@ export function mobile(selected: () => { name: string; url: string; color: strin
     current();
     dialog.showModal();
     if (!examples.childElementCount) {
-      const library: Index = JSON.parse(document.querySelector("#library")!.textContent!);
-      browse(library);
+      browse();
     }
   };
 }

@@ -1,3 +1,4 @@
+import { gallery } from "./gallery";
 import { mobile } from "./phone";
 import {
   families,
@@ -52,7 +53,11 @@ function label(study: Study, i: number) {
   return number(i) + " · " + families[study.family][study.variant];
 }
 
-function showFamily(next: Family, position = 0) {
+function showFamily(next: Family, position = 0, initial = false) {
+  if (!initial && location.hash === "#gallery")
+    history.replaceState(null, "", location.pathname + location.search);
+  find("main").hidden = false;
+  find(".gallery").hidden = true;
   family = next;
   find("#title").textContent = family;
   find("#back").hidden = !historyFor(family).length;
@@ -287,7 +292,8 @@ open.onchange = async () => {
   }
   open.value = "";
 };
-showFamily(family);
+showFamily(family, 0, true);
+gallery(location.hash === "#gallery", () => showFamily(family, index));
 
 mobile(() => ({
   name: label(active(), index),

@@ -105,7 +105,7 @@ export async function serve(
     }
   }
 
-  const drawing = /^\/drawings\/\d+\.json$/.test(path);
+  const drawing = /^\/(?:drawings|proofs)\/\d+\.json$/.test(path);
   if (request.method !== "GET" || (!drawing && path !== "/" && path !== "/login"))
     return respond("Not found", 404);
   const signedIn =
