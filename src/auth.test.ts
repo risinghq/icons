@@ -46,18 +46,20 @@ test("only signed-in visitors receive the editor and logout revokes a copied coo
   const session = response.headers.get("set-cookie")!;
   expect(session).toContain("Secure; HttpOnly; SameSite=Lax");
   const cookie = session.split(";")[0];
-  const asset = "/drawings/0.json";
-  expect((await visit(asset)).status).toBe(401);
-  const responseData = await visit(asset, cookie);
-  expect(await responseData.json()).toEqual({ sample: true });
-  expect(responseData.headers.get("cache-control")).toContain("no-store");
+  for (const asset of ["/drawings/0.json", "/proofs/0.json"]) {
+    expect((await visit(asset)).status).toBe(401);
+    const responseData = await visit(asset, cookie);
+    expect(await responseData.json()).toEqual({ sample: true });
+    expect(responseData.headers.get("cache-control")).toContain("no-store");
+  }
   const editor = await visit("/", cookie);
   expect(await editor.text()).toBe(pages.studio);
   expect(editor.headers.get("cache-control")).toContain("no-store");
   expect((await visit("/logout", cookie, "", "https://other.example")).status).toBe(403);
   expect((await visit("/logout", cookie, "")).status).toBe(303);
   expect((await visit("/", cookie)).status).toBe(303);
-  expect((await visit(asset, cookie)).status).toBe(401);
+  expect((await visit("/drawings/0.json", cookie)).status).toBe(401);
+  expect((await visit("/proofs/0.json", cookie)).status).toBe(401);
 });
 
 test("failed and throttled attempts cannot create a session", async () => {

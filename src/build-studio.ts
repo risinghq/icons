@@ -1,9 +1,10 @@
+import { gunzipSync } from "node:zlib";
 import { sheets } from "./library";
-import { loadIcon } from "./catalog";
+import { names, loadIcon } from "./catalog";
 
 async function picture(name: string) {
   const draw = await loadIcon(name);
-  return "data:image/svg+xml;base64," + Buffer.from(draw(128)).toString("base64");
+  return "data:image/svg+xml;base64," + Buffer.from(draw(1024)).toString("base64");
 }
 
 const result = await Bun.build({
@@ -41,27 +42,54 @@ const sorted = Object.entries(library).sort(
   ([a], [b]) =>
     Number(/^\d/.test(a)) - Number(/^\d/.test(b)) || a.localeCompare(b, "en", { numeric: true }),
 );
+
+const pairs: Record<string, string> = {};
+for (const file of new Bun.Glob("proofs/*.json.gz").scanSync()) {
+  Object.assign(pairs, JSON.parse(gunzipSync(await Bun.file(file).bytes()).toString()));
+}
+const previews: typeof sorted = sorted.map(([id]) => {
+  if (!pairs[id]) throw new Error("Missing comparison for " + id);
+  return [id, pairs[id]];
+});
+for (const name of names) previews.push([name, await picture(name)]);
+
 const template = (await page("studio"))
+  .replace("<!--gallery-->", await Bun.file("src/gallery.html").text())
+  .replace("</style>", (await Bun.file("src/gallery.css").text()) + "</style>")
   .replace("<!--phone-->", await Bun.file("src/phone.html").text())
   .replace("</style>", (await Bun.file("src/phone.css").text()) + "</style>")
   .replace("/*client*/", () => script);
-function withLibrary(entries: typeof sorted) {
-  const data = JSON.stringify(Object.fromEntries(entries)).replaceAll("<", "\\u003c");
-  return template.replace('id="library">', () => 'id="library">' + data);
+
+function data(entries: typeof sorted) {
+  return JSON.stringify(Object.fromEntries(entries)).replaceAll("<", "\\u003c");
 }
-const offline = withLibrary(sorted);
-await Bun.write("out/studio.html", offline);
+
+function withLibrary(entries: typeof sorted, images: typeof sorted) {
+  return template
+    .replace('id="library">', () => 'id="library">' + data(entries))
+    .replace('id="previews">', () => 'id="previews">' + data(images));
+}
+
+await Bun.write("out/studio.html", withLibrary(sorted, previews));
 const login = (await page("login"))
   .replace("left-icon", await picture("fold"))
   .replace("right-icon", await picture("sunrise"));
-const remote: typeof sorted = [];
-for (let i = 0; i < sorted.length; i += 12) {
-  const chunk = sorted.slice(i, i + 12);
-  const route = "/drawings/" + i + ".json";
-  await Bun.write("out/private" + route, JSON.stringify(Object.fromEntries(chunk)));
-  for (const [id] of chunk) remote.push([id, route]);
+
+async function publish(entries: typeof sorted, folder: string) {
+  const remote: typeof sorted = [];
+  for (let i = 0; i < entries.length; i += 12) {
+    const chunk = entries.slice(i, i + 12);
+    const route = "/" + folder + "/" + i + ".json";
+    await Bun.write("out/private" + route, JSON.stringify(Object.fromEntries(chunk)));
+    for (const [id] of chunk) remote.push([id, route]);
+  }
+  return remote;
 }
-const studio = withLibrary(remote).replace(
+
+const studio = withLibrary(
+  await publish(sorted, "drawings"),
+  await publish(previews, "proofs"),
+).replace(
   "</header>",
   '<form class="account" method="post" action="/logout"><button>Sign out</button></form></header>',
 );

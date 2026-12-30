@@ -1,0 +1,36 @@
+<section class="gallery" hidden aria-label="Icon gallery">
+  <div class="gallery-tools">
+    <h2>Gallery</h2>
+    <output></output>
+    <label><input type="checkbox" />Show originals</label>
+    <select aria-label="Collection">
+      <option value="">All designs</option>
+      <option value="app">App icons</option>
+      <option value="logo">With lettering</option>
+      <option value="original">Original sheets</option>
+      <option value="named">Studio designs</option>
+    </select>
+    <input type="search" placeholder="Find by name or ID" aria-label="Find by name or ID" />
+  </div>
+  <div class="gallery-grid"></div>
+  <dialog class="comparison" aria-labelledby="comparison-title">
+    <div class="bar">
+      <h2 id="comparison-title"></h2>
+      <a download>Save SVG</a><button>Close</button>
+    </div>
+    <div class="comparison-grid">
+      <figure>
+        <img alt="Original crop" />
+        <figcaption>Original</figcaption>
+      </figure>
+      <figure>
+        <div><img alt="Recreation" /><img alt="" /></div>
+        <figcaption>Vector recreation</figcaption>
+      </figure>
+    </div>
+    <label
+      >Overlay original<input type="range" min="0" max="100" value="0" /><output></output
+    ></label>
+    <output role="alert"></output>
+  </dialog>
+</section>
