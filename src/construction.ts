@@ -97,8 +97,8 @@ export function softLight([x, y]: Point, [rx, ry]: Point, color: string) {
   );
 }
 
-export function sparkle([x, y]: Point, r: number) {
-  const arm = r * 0.32;
+export function sparkle([x, y]: Point, r: number, curvature = 0.32) {
+  const arm = r * curvature;
   return path(`M${x} ${y - r} q${arm} ${r - arm} ${r} ${r}
  q${arm - r} ${arm} ${-r} ${r}
  q${-arm} ${arm - r} ${-r} ${-r}

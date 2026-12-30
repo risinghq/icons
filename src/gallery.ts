@@ -25,15 +25,24 @@ function blend() {
 slider.oninput = blend;
 dialog.querySelector("button")!.onclick = () => dialog.close();
 
-async function inspect(id: string, src: string) {
+function sheetColor(image: HTMLImageElement) {
+  const context = document.createElement("canvas").getContext("2d")!;
+  context.drawImage(image, 0, 0);
+  const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
+  return `rgb(${r} ${g} ${b})`;
+}
+
+async function inspect(id: string, preview: HTMLImageElement) {
+  const src = preview.src;
+  const recreation = dialog.querySelector<HTMLImageElement>('img[alt="Recreation"]')!;
+  const caption = dialog.querySelectorAll("figcaption")[1];
+  recreation.style.backgroundColor = "";
   const paired = references.has(id);
   dialog.querySelector("h2")!.textContent = id;
   dialog.classList.toggle("single", !paired);
 
   dialog.querySelectorAll("figure")[0].hidden = overlay.hidden = !paired;
-  dialog.querySelectorAll("figcaption")[1].textContent = paired
-    ? "Vector recreation"
-    : "Studio design";
+  caption.textContent = paired ? "Preview" : "Studio design";
   for (const image of dialog.querySelectorAll("img")) image.src = src;
   slider.value = "0";
   blend();
@@ -47,10 +56,17 @@ async function inspect(id: string, src: string) {
     let url = src;
     if (paired) {
       const layers = await drawings.get(id);
+      if (download.download !== id + ".svg") return;
+      if (!layers.tile) recreation.style.backgroundColor = sheetColor(preview);
+      caption.textContent =
+        "model" in layers && (layers.model === "recipe" || layers.model === "camera")
+          ? "Built from shapes"
+          : "Fitted vector";
       const svg = renderIcon(id, () => artwork(layers), 1024);
       url = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
     }
     if (download.download !== id + ".svg") return;
+    recreation.src = url;
     download.href = url;
     download.hidden = false;
   } catch (error) {
@@ -67,7 +83,7 @@ async function load(button: HTMLButtonElement) {
     image.src = await previews.get(id);
     await image.decode();
     button.replaceChildren(image, id);
-    button.onclick = () => void inspect(id, image.src);
+    button.onclick = () => void inspect(id, image);
   } catch {
     button.textContent = "Retry " + id;
     button.onclick = () => void load(button);

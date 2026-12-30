@@ -39,6 +39,7 @@ test("bird silhouettes keep identical coverage when reversed", () => {
 });
 
 for (const [id, limit] of [
+  ["10-67", 13],
   ["app1-4", 4.5],
   ["app7-5", 4],
   ["app11-1", 9],
@@ -61,12 +62,30 @@ for (const [id, limit] of [
 
     const background = await proof
       .clone()
-      .extract({ left: size, top: 0, width: 1, height: 1 })
+      .extract({ left: 0, top: 0, width: 1, height: 1 })
       .removeAlpha()
       .raw()
       .toBuffer();
     const { strip, error } = await compare(reference, svg, "#" + background.toString("hex"));
     expect(error).toBeLessThan(limit);
+    if (layers.tile) {
+      const panel = await proof
+        .extract({ left: size, top: 0, width: size, height: size })
+        .ensureAlpha()
+        .raw()
+        .toBuffer();
+      const rendered = new Resvg(svg, { fitTo: { mode: "width", value: size } }).render();
+      expect(panel[3]).toBe(0);
+      const expected = await sharp(rendered.asPng()).ensureAlpha().raw().toBuffer();
+      expect(
+        panel.every((value, i) => {
+          if (i % 4 === 3) return value === expected[i];
+          const alpha = panel[(i & ~3) + 3];
+          return Math.abs(value - expected[i]) * alpha <= 255;
+        }),
+      ).toBe(true);
+      return;
+    }
     const panels = await sharp(strip)
       .extract({ left: 0, top: 0, width: 2 * size, height: size })
       .removeAlpha()
