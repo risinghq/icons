@@ -60,19 +60,69 @@ Use `set` for shape, paint, stroke, transform, clip, hole, shadow or radius
 properties. A complete paint value passed to `set`, or a paint inside a node
 passed to `add`, joins the palette and the node stores its index. Use
 `transform` to replace a node's transform or wrap an untransformed node in one.
-Both forms accept an optional pivot. Use `add` and `reorder` for children of a
-group. `remove` deletes a node, including wrappers it leaves empty. Each
-accepted edit is validated by rasterizing the scene. `undo` restores the
-previous scene.
+Pass `sx,sy` as the scale for anamorphic correction. Both forms accept an
+optional pivot. When the command wraps a node it prints the wrapper's new ID;
+target that wrapper for later transform changes and the original ID for its
+geometry. Use `add` and `reorder` for children of a group. `remove` deletes a
+node, including wrappers it leaves empty. Each accepted edit is validated by
+rasterizing the scene. `undo` restores the previous scene.
+
+Use `fit` when a whole contour or part is correctly drawn but sits at the
+wrong position, scale or angle:
+
+```sh
+bun run edit fit app4p-6 out/editor/app4p-6.json n3 --freeze angle
+```
+
+It coordinate-searches the node's transform against the reference pixels and
+accepts the lowest continuous RGB error. Pass `--uniform` to keep horizontal
+and vertical scale equal. Pass `--freeze angle` (or `x`, `y` and `scale`) when
+a degree of freedom would compensate for a wrong curve instead of correcting
+placement. Always inspect the comparison afterward. `undo` restores the
+unfitted scene.
+
+Fit the innermost node that owns the misplaced geometry. In particular, do not
+fit a `cutout` when its holes align with separate nodes outside it: the holes
+inherit the transform and drift out of alignment. Fit the child contour, then
+fit the separate part if the reference needs that.
+
+When placement is right but the contour is wrong, fit the path coordinates
+themselves:
+
+```sh
+bun run edit fit-path app4p-6 out/editor/app4p-6.json n3
+```
+
+`fit-path` keeps the path command structure and coordinate-searches its numeric
+coordinates. Use `--indexes` to move only selected numbers; `inspect` shows the
+path so the numbers can be counted from zero. Arc paths require `--indexes`
+because their boolean flags must not be continuous fit parameters. Reduce
+`--rounds` for a quick probe, then inspect the proof. The optimizer minimizes
+pixels, not elegance, so reject a self-intersecting or overfit path with `undo`
+and fit fewer indexes.
+
 `publish` writes the scene to the compressed library and refreshes its gallery
-proof. Files under `out/` are working copies; the library entry is the master
-after publishing.
+proof. It compacts the palette to the colors still used and rewrites the color
+indexes in the working copy and master. Files under `out/` are working copies;
+the library entry is the master after publishing.
 
 Open the comparison path printed by `compare`. From left to right it shows the
 reference, render, 50% overlay and absolute channel differences multiplied by
 four. A black pixel in the last panel means an exact match. The standalone
 compare command accepts a third argument such as `'#242424'` to change the
 background behind transparency.
+
+For line art or another single ink, pass it to the editor:
+
+```sh
+bun run edit compare app4p-6 out/editor/app4p-6.json --ink '#ffffff'
+```
+
+The ink report measures coverage, bounding box, center and overlap in canvas
+units. It also writes an ink proof beside the comparison. Its panels show the
+reference mask, render mask and overlap: white is agreement, red is missing
+ink and blue is extra ink. Change `--tolerance` when antialiasing or a nearby
+palette color needs a wider or narrower color match.
 
 ## Review the reference sheets
 

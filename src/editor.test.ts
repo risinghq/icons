@@ -14,6 +14,8 @@ type JsonNode = {
   id?: string;
   child?: JsonNode;
   children?: JsonNode[];
+  shape?: Record<string, unknown>;
+  paint?: unknown;
   transform?: Record<string, unknown>;
 };
 
@@ -30,6 +32,12 @@ function run(cwd: string, env: Record<string, string>, ...args: string[]) {
     cwd,
     env: { ...process.env, ...env },
   });
+}
+
+function matched(pattern: RegExp, text: string) {
+  const match = pattern.exec(text);
+  if (!match) throw new Error("Expected output matching " + pattern + "; got " + text);
+  return match;
 }
 
 test("an agent can inspect, edit, compare, undo and publish a scene master", async () => {
@@ -55,9 +63,18 @@ test("an agent can inspect, edit, compare, undo and publish a scene master", asy
       },
     };
     writeFileSync(join(library, "99.json.gz"), gzipSync(JSON.stringify({ "99-1": master })));
+    const rectangle = Buffer.alloc(154 * 154 * 3);
+    for (let i = 0; i < rectangle.length; i += 3) {
+      rectangle[i] = 34;
+      rectangle[i + 1] = 204;
+      rectangle[i + 2] = 255;
+    }
     const reference = await sharp({
       create: { width: size, height: size, channels: 3, background: "#dd0000" },
     })
+      .composite([
+        { input: rectangle, raw: { width: 154, height: 154, channels: 3 }, left: 19, top: 19 },
+      ])
       .png()
       .toBuffer();
     const proof = "data:image/png;base64," + reference.toString("base64");
@@ -125,21 +142,35 @@ test("an agent can inspect, edit, compare, undo and publish a scene master", asy
     expect(findNode(pruned.drawing, group.id)).toBeUndefined();
     expect(pruned.drawing.children).toHaveLength(2);
 
+    const transformed = run(cwd, env, "transform", file, "n2", "0", "0", "1,0.9", "0");
+    expect(transformed.exitCode, transformed.stderr.toString()).toBe(0);
+    const assignment = matched(/transformed n2 as (n\d+)/, transformed.stdout.toString());
+    const wrapped = JSON.parse(readFileSync(file, "utf8"));
+    const wrapper = findNode(wrapped.drawing, assignment[1]);
+    expect(wrapper?.transform?.scale).toEqual([1, 0.9]);
+    expect(wrapper?.child?.id).toBe("n2");
+
     const rendered = run(cwd, env, "render", file, "--size", "96");
     expect(rendered.exitCode, rendered.stderr.toString()).toBe(0);
     expect(readFileSync(file.replace(/\.json$/, ".png")).readUInt32BE(16)).toBe(96);
-    const compared = run(cwd, env, "compare", "99-1", file);
+    const compared = run(cwd, env, "compare", "99-1", file, "--ink", "#22ccff");
     expect(compared.exitCode, compared.stderr.toString()).toBe(0);
     expect(compared.stdout.toString()).toContain("Mean absolute RGB error");
+    expect(compared.stdout.toString()).toContain("ink #22ccff: overlap");
+    expect(compared.stdout.toString()).toContain("reference: box");
+    expect(compared.stdout.toString()).toContain("delta: size");
+    expect(await Bun.file(file.replace(/\.json$/, "-ink.png")).exists()).toBe(true);
 
     const published = run(cwd, env, "publish", file, "99-1");
     expect(published.exitCode, published.stderr.toString()).toBe(0);
     const packed = JSON.parse(gunzipSync(readFileSync(join(library, "99.json.gz"))).toString())[
       "99-1"
     ];
-    expect(packed.palette[0]).toBe("#111111");
+    expect(packed.palette).toEqual(["#22ccff", "#ff00aa"]);
     expect(packed.drawing.id).toBe("n1");
     expect(packed.drawing.children).toHaveLength(2);
+    expect(findNode(packed.drawing, "n2")?.paint).toBe("0");
+    expect(findNode(packed.drawing, "n3")?.paint).toBe("1");
     const packedProof = JSON.parse(gunzipSync(readFileSync(join(proofs, "99.json.gz"))).toString())[
       "99-1"
     ];
@@ -149,6 +180,128 @@ test("an agent can inspect, edit, compare, undo and publish a scene master", asy
     expect(updated.width).toBe(size * 2);
     const pixels = await proofImage.ensureAlpha().raw().toBuffer();
     expect([...pixels.subarray(size * 4, size * 4 + 4)]).toEqual([221, 0, 0, 255]);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("fit moves a transform toward the reference pixels", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-fit-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#22ccff"],
+      drawing: {
+        kind: "group",
+        children: [
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 20, y: 20, width: 60, height: 60, rx: 0 },
+            paint: "0",
+          },
+        ],
+      },
+    };
+    writeFileSync(join(library, "97.json.gz"), gzipSync(JSON.stringify({ "97-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#dd0000"/><rect x="10" y="10" width="80" height="80" fill="#22ccff"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "97.json.gz"),
+      gzipSync(JSON.stringify({ "97-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "97-1", file).exitCode).toBe(0);
+    const fitted = run(
+      cwd,
+      env,
+      "fit",
+      "97-1",
+      file,
+      "n2",
+      "--uniform",
+      "--freeze",
+      "x,y,angle",
+      "--rounds",
+      "8",
+    );
+    expect(fitted.exitCode, fitted.stderr.toString()).toBe(0);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, fitted.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]));
+    const edited = JSON.parse(readFileSync(file, "utf8"));
+    const assignment = matched(/fitted n2 as (n\d+)/, fitted.stdout.toString());
+    const wrapper = findNode(edited.drawing, assignment[1]);
+    expect(wrapper?.transform?.scale).toBeGreaterThan(1.2);
+    expect(wrapper?.transform?.scale).toBeLessThan(1.45);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
+test("fit-path edits path coordinates toward the reference pixels", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-fit-path-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#22ccff"],
+      drawing: {
+        kind: "group",
+        children: [
+          {
+            kind: "paint",
+            shape: { kind: "path", d: "M20 20L80 20L80 80L20 80Z" },
+            paint: "0",
+          },
+        ],
+      },
+    };
+    writeFileSync(join(library, "96.json.gz"), gzipSync(JSON.stringify({ "96-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#dd0000"/><rect x="10" y="10" width="80" height="80" fill="#22ccff"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "96.json.gz"),
+      gzipSync(JSON.stringify({ "96-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "96-1", file).exitCode).toBe(0);
+    const before = JSON.parse(readFileSync(file, "utf8"));
+    const fitted = run(cwd, env, "fit-path", "96-1", file, "n2", "--rounds", "4");
+    expect(fitted.exitCode, fitted.stderr.toString()).toBe(0);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, fitted.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]));
+    const edited = JSON.parse(readFileSync(file, "utf8"));
+    expect(findNode(edited.drawing, "n2")?.shape?.d).not.toBe(
+      findNode(before.drawing, "n2")?.shape?.d,
+    );
+
+    const arc = run(cwd, env, "set", file, "n2", "shape.d", "M20 50A30 30 0 0 1 80 50");
+    expect(arc.exitCode, arc.stderr.toString()).toBe(0);
+    const unindexed = run(cwd, env, "fit-path", "96-1", file, "n2", "--rounds", "1");
+    expect(unindexed.exitCode).toBe(1);
+    expect(unindexed.stderr.toString()).toContain("flags stay fixed");
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

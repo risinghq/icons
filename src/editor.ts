@@ -6,8 +6,16 @@ import type { Drawing, Paint, Shape } from "./drawing";
 import { artwork, sceneLayers, type Layers } from "./layers";
 import { isDrawingId, loadLayers, saveLayers } from "./library";
 import { loadProof, saveProof } from "./proof-store";
-import { normalizeColor, type Scene } from "./scene";
-import { compare, size } from "./compare";
+import { compactPalette, normalizeColor, type Scene } from "./scene";
+import {
+  compare,
+  compareInk,
+  pixels,
+  renderPixels,
+  rgbError,
+  size,
+  type InkStats,
+} from "./compare";
 import { renderIcon } from "./svg";
 
 type Entry = { node: Drawing; depth: number };
@@ -271,23 +279,38 @@ function replaceNode(node: Drawing, id: string, replacement: Drawing): boolean {
   return replaceNode(node.child, id, replacement);
 }
 
+function freshId(drawing: Drawing) {
+  const used = new Set(entries(drawing).map(({ node }) => node.id));
+  let next = 1;
+  while (used.has("n" + next)) next++;
+  return "n" + next;
+}
+
 function transformNode(
   data: Scene,
   id: string,
-  transform: { x: number; y: number; scale: number; angle: number; pivot?: [number, number] },
+  transform: {
+    x: number;
+    y: number;
+    scale: number | readonly [number, number];
+    angle: number;
+    pivot?: [number, number];
+  },
 ) {
   const node = find(data.drawing, id);
   if (node.kind === "move") {
     Object.assign(node.transform, transform);
-    return;
+    return id;
   }
-  const replacement: Drawing = { kind: "move", child: node, transform };
+  const wrapperId = freshId(data.drawing);
+  const replacement: Drawing = { kind: "move", child: node, transform, id: wrapperId };
   if (data.drawing.id === id) {
     (data as { drawing: Drawing }).drawing = replacement;
-    return;
+    return wrapperId;
   }
   if (!replaceNode(data.drawing, id, replacement))
     throw new Error("Could not place a transform around " + id);
+  return wrapperId;
 }
 
 function reorderNode(node: Drawing, id: string, index: number): boolean {
@@ -425,6 +448,38 @@ async function renderDrawing(args: string[]) {
   console.log(svgFile + "\n" + pngFile);
 }
 
+function canvas(value: number) {
+  return (value * 100) / size;
+}
+
+function coordinate(value: number) {
+  return canvas(value).toFixed(1);
+}
+
+function signed(value: number) {
+  const text = Math.abs(value).toFixed(1);
+  return (value < 0 ? "-" : "+") + text;
+}
+
+function inkStatsText(label: string, stats: InkStats) {
+  if (!stats.box || !stats.center) return label + ": no matching ink";
+  const [x, y, width, height] = stats.box;
+  const [cx, cy] = stats.center;
+  return (
+    `${label}: box ${coordinate(x)},${coordinate(y)} size ${coordinate(width)} x ${coordinate(height)}` +
+    `; center ${coordinate(cx)},${coordinate(cy)}; coverage ${(stats.coverage * 100).toFixed(1)}%`
+  );
+}
+
+function inkDeltaText(reference: InkStats, render: InkStats) {
+  if (!reference.box || !render.box || !reference.center || !render.center) return undefined;
+  const width = canvas(render.box[2] - reference.box[2]);
+  const height = canvas(render.box[3] - reference.box[3]);
+  const x = canvas(render.center[0] - reference.center[0]);
+  const y = canvas(render.center[1] - reference.center[1]);
+  return `delta: size ${signed(width)} x ${signed(height)}; center ${signed(x)},${signed(y)}`;
+}
+
 async function compareDrawing(args: string[]) {
   const [id, file] = args;
   const data = await readScene(file);
@@ -433,7 +488,25 @@ async function compareDrawing(args: string[]) {
   const { strip, error } = await compare(reference, svg, background);
   const out = option(args, "--out") ?? defaultOut(file, "-comparison.png");
   await Bun.write(out, strip);
-  console.log("Mean absolute RGB error " + error.toFixed(2) + "\n" + out);
+  const lines = ["Mean absolute RGB error " + error.toFixed(2)];
+
+  const ink = option(args, "--ink");
+  if (ink) {
+    const tolerance = Number(option(args, "--tolerance") ?? 64);
+    const inkOut = option(args, "--ink-out") ?? defaultOut(file, "-ink.png");
+    const proof = await compareInk(reference, svg, background, ink, tolerance);
+    await Bun.write(inkOut, proof.strip);
+    lines.push(
+      `ink ${ink}: overlap ${(proof.iou * 100).toFixed(1)}%; coverage ${(proof.reference.coverage * 100).toFixed(1)}% -> ${(proof.render.coverage * 100).toFixed(1)}%`,
+      inkStatsText("reference", proof.reference),
+      inkStatsText("render", proof.render),
+    );
+    const delta = inkDeltaText(proof.reference, proof.render);
+    if (delta) lines.push(delta);
+    lines.push(inkOut);
+  }
+  lines.push(out);
+  console.log(lines.join("\n"));
 }
 
 async function changeDrawing(args: string[]) {
@@ -474,11 +547,20 @@ async function addDrawing(args: string[]) {
   console.log("added under " + parentId);
 }
 
+function parseScale(text: string) {
+  const parts = text.replace(/^\[|\]$/g, "").split(",");
+  const values = parts.map(Number);
+  if (![1, 2].includes(values.length) || values.some((value) => !Number.isFinite(value)))
+    throw new Error("scale must be a number or sx,sy");
+  return values.length === 1 ? values[0] : ([values[0], values[1]] as const);
+}
+
 async function transformDrawing(args: string[]) {
   const [file, id, xText, yText, scaleText, angleText, pivotX, pivotY] = args;
-  const values = [xText, yText, scaleText, angleText].map(Number);
-  if (!id || values.some((value) => !Number.isFinite(value)))
+  const values = [xText, yText, angleText].map(Number);
+  if (!id || !scaleText || values.some((value) => !Number.isFinite(value)))
     throw new Error("transform needs a file, node id, x, y, scale and angle");
+  const scale = parseScale(scaleText);
   const pivot = [pivotX, pivotY].map(Number);
   const hasPivot = pivotX !== undefined;
   if (
@@ -486,16 +568,312 @@ async function transformDrawing(args: string[]) {
     (hasPivot && pivot.some((value) => !Number.isFinite(value)))
   )
     throw new Error("transform pivot needs both x and y");
-  await mutate(file, (data) =>
-    transformNode(data, id, {
+  let transformed = id;
+  await mutate(file, (data) => {
+    transformed = transformNode(data, id, {
       x: values[0],
       y: values[1],
-      scale: values[2],
-      angle: values[3],
+      scale,
+      angle: values[2],
       ...(pivotX === undefined ? {} : { pivot: pivot as [number, number] }),
-    }),
+    });
+  });
+  console.log("transformed " + id + (transformed === id ? "" : " as " + transformed));
+}
+
+type FitValues = {
+  x: number;
+  y: number;
+  scaleX: number;
+  scaleY: number;
+  angle: number;
+};
+
+type FitParameter = keyof FitValues;
+
+function scalePair(scale: number | readonly [number, number] | undefined) {
+  if (Array.isArray(scale)) return [scale[0], scale[1]] as const;
+  const value = scale ?? 1;
+  return [value, value] as const;
+}
+
+function fitStart(node: Drawing): FitValues & { pivot?: [number, number] } {
+  if (node.kind !== "move") return { x: 0, y: 0, scaleX: 1, scaleY: 1, angle: 0, pivot: [50, 50] };
+  const [scaleX, scaleY] = scalePair(node.transform.scale);
+  return {
+    x: node.transform.x ?? 0,
+    y: node.transform.y ?? 0,
+    scaleX,
+    scaleY,
+    angle: node.transform.angle ?? 0,
+    pivot: node.transform.pivot ? [...node.transform.pivot] : undefined,
+  };
+}
+
+function fitTransform(values: FitValues, uniform: boolean, pivot: [number, number] | undefined) {
+  const scale: number | readonly [number, number] = uniform
+    ? values.scaleX
+    : [values.scaleX, values.scaleY];
+  return {
+    x: values.x,
+    y: values.y,
+    scale,
+    angle: values.angle,
+    ...(pivot ? { pivot } : {}),
+  };
+}
+
+async function coordinateSearch(
+  start: readonly number[],
+  evaluate: (values: readonly number[]) => Promise<number>,
+  initialSteps: readonly number[],
+  minimumSteps: readonly number[],
+  rounds: number,
+) {
+  const steps = [...initialSteps];
+  let best = [...start];
+  const initialScore = await evaluate(best);
+  let bestScore = initialScore;
+
+  for (let round = 0; round < rounds; round++) {
+    for (let parameter = 0; parameter < best.length; parameter++) {
+      if (steps[parameter] < minimumSteps[parameter]) continue;
+      let moved = false;
+      for (const direction of [1, -1]) {
+        for (;;) {
+          const candidate = [...best];
+          candidate[parameter] += direction * steps[parameter];
+          const score = await evaluate(candidate);
+          if (score >= bestScore - 0.000001) break;
+          best = candidate;
+          bestScore = score;
+          moved = true;
+        }
+      }
+      if (!moved) steps[parameter] /= 2;
+    }
+    if (!steps.some((step, parameter) => step >= minimumSteps[parameter])) break;
+  }
+  return { values: best, score: bestScore, initialScore };
+}
+
+function frozenParameters(args: string[]) {
+  const raw = option(args, "--freeze");
+  const frozen = new Set<FitParameter>();
+  if (!raw) return frozen;
+  for (const name of raw.split(",")) {
+    if (name === "scale") {
+      frozen.add("scaleX");
+      frozen.add("scaleY");
+    } else if (["x", "y", "angle"].includes(name)) {
+      frozen.add(name as FitParameter);
+    } else {
+      throw new Error("--freeze accepts x, y, scale and angle");
+    }
+  }
+  return frozen;
+}
+
+async function coordinateFit(
+  start: FitValues,
+  uniform: boolean,
+  frozen: ReadonlySet<FitParameter>,
+  evaluate: (values: FitValues) => Promise<number>,
+  rounds: number,
+) {
+  const minimum: Record<FitParameter, number> = {
+    x: 0.05,
+    y: 0.05,
+    scaleX: 0.001,
+    scaleY: 0.001,
+    angle: 0.05,
+  };
+  const step: Record<FitParameter, number> = {
+    x: 2,
+    y: 2,
+    scaleX: 0.04,
+    scaleY: 0.04,
+    angle: 2,
+  };
+  const parameters = (
+    uniform
+      ? (["x", "y", "scaleX", "angle"] as const)
+      : (["x", "y", "scaleX", "scaleY", "angle"] as const)
+  ).filter((parameter) => !frozen.has(parameter));
+  if (!parameters.length) throw new Error("fit has no unfrozen transform parameters");
+  const vectorStart = parameters.map((parameter) => start[parameter]);
+
+  async function evaluateVector(vector: readonly number[]) {
+    const values = { ...start };
+    parameters.forEach((parameter, index) => {
+      values[parameter] = vector[index];
+    });
+    if (uniform) values.scaleY = values.scaleX;
+    if (
+      !values.scaleX ||
+      !values.scaleY ||
+      Math.sign(values.scaleX) !== Math.sign(start.scaleX) ||
+      Math.sign(values.scaleY) !== Math.sign(start.scaleY)
+    )
+      return Infinity;
+    return evaluate(values);
+  }
+
+  const fit = await coordinateSearch(
+    vectorStart,
+    evaluateVector,
+    parameters.map((parameter) => step[parameter]),
+    parameters.map((parameter) => minimum[parameter]),
+    rounds,
   );
-  console.log("transformed " + id);
+  const values = { ...start };
+  parameters.forEach((parameter, index) => {
+    values[parameter] = fit.values[index];
+  });
+  if (uniform) values.scaleY = values.scaleX;
+  return { values, score: fit.score, initialScore: fit.initialScore };
+}
+
+function roundedFit(values: FitValues): FitValues {
+  const round = (value: number) => Math.round(value * 10000) / 10000;
+  return {
+    x: round(values.x),
+    y: round(values.y),
+    scaleX: round(values.scaleX),
+    scaleY: round(values.scaleY),
+    angle: round(values.angle),
+  };
+}
+
+async function fitDrawing(args: string[]) {
+  const [id, file, targetId] = args;
+  if (!isDrawingId(id) || !file || !targetId)
+    throw new Error("fit needs a reference drawing id, file and node id");
+  const original = await readScene(file);
+  const working = clone(original);
+  const target = find(working.drawing, targetId);
+  const start = fitStart(target);
+  const uniform = args.includes("--uniform");
+  if (uniform) start.scaleY = start.scaleX;
+  const pivot = start.pivot;
+  const initialTransform = fitTransform(start, uniform, pivot);
+  const fittedId = transformNode(working, targetId, initialTransform);
+
+  const { reference, background } = await referencePanel(id);
+  const originalPixels = await pixels(reference, background);
+  const rounds = Number(option(args, "--rounds") ?? 24);
+  if (!Number.isInteger(rounds) || rounds < 1 || rounds > 100)
+    throw new Error("--rounds must be an integer from 1 to 100");
+
+  async function evaluate(values: FitValues) {
+    const trial = clone(working);
+    const move = find(trial.drawing, fittedId);
+    if (move.kind !== "move") throw new Error(fittedId + " is not a transform");
+    Object.assign(move.transform, fitTransform(values, uniform, pivot));
+    const result = await renderPixels(drawingSvg(id, trial), background);
+    return rgbError(originalPixels, result);
+  }
+
+  const fit = await coordinateFit(start, uniform, frozenParameters(args), evaluate, rounds);
+  const values = roundedFit(fit.values);
+  const finalScore = await evaluate(values);
+  const finalTransform = fitTransform(values, uniform, pivot);
+  await mutate(file, (data) => {
+    transformNode(data, targetId, finalTransform);
+  });
+
+  console.log(
+    `fitted ${targetId}${fittedId === targetId ? "" : " as " + fittedId} · RGB error ${fit.initialScore.toFixed(2)} -> ${finalScore.toFixed(2)}`,
+  );
+}
+
+const pathNumber = /-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?/gi;
+
+function pathNumbers(d: string) {
+  return [...d.matchAll(pathNumber)].map((match) => Number(match[0]));
+}
+
+function replacePathNumbers(d: string, values: readonly number[]) {
+  let index = 0;
+  const replaced = d.replace(pathNumber, () => String(values[index++]));
+  if (index !== values.length) throw new Error("Path number count changed while fitting");
+  return replaced;
+}
+
+function pathNode(node: Drawing, id: string) {
+  if (node.kind !== "paint" || node.shape.kind !== "path")
+    throw new Error(id + " is not a paint node with a path shape");
+  return node.shape;
+}
+
+function selectedPathNumbers(args: string[], count: number) {
+  const raw = option(args, "--indexes");
+  if (!raw) return Array.from({ length: count }, (_, index) => index);
+  const selected = [...new Set(raw.split(",").map(Number))].sort((a, b) => a - b);
+  if (
+    !selected.length ||
+    selected.some((index) => !Number.isInteger(index) || index < 0 || index >= count)
+  )
+    throw new Error("--indexes must list path number indexes from 0 to " + (count - 1));
+  return selected;
+}
+
+async function fitPathDrawing(args: string[]) {
+  const [id, file, targetId] = args;
+  if (!isDrawingId(id) || !file || !targetId)
+    throw new Error("fit-path needs a reference drawing id, file and node id");
+  const original = await readScene(file);
+  const working = clone(original);
+  const shape = pathNode(find(working.drawing, targetId), targetId);
+  const numbers = pathNumbers(shape.d);
+  if (!numbers.length) throw new Error(targetId + " has no numeric path coordinates");
+  if (!option(args, "--indexes") && /[Aa]/.test(shape.d))
+    throw new Error("fit-path needs --indexes for an arc path so its flags stay fixed");
+  const selected = selectedPathNumbers(args, numbers.length);
+  const start = selected.map((index) => numbers[index]);
+
+  const { reference, background } = await referencePanel(id);
+  const originalPixels = await pixels(reference, background);
+  const rounds = Number(option(args, "--rounds") ?? 16);
+  const step = Number(option(args, "--step") ?? 2);
+  if (!Number.isInteger(rounds) || rounds < 1 || rounds > 100)
+    throw new Error("--rounds must be an integer from 1 to 100");
+  if (!Number.isFinite(step) || step <= 0 || step > 10)
+    throw new Error("--step must be positive and no larger than 10");
+
+  async function evaluate(vector: readonly number[]) {
+    const trial = clone(working);
+    const trialShape = pathNode(find(trial.drawing, targetId), targetId);
+    const fitted = [...numbers];
+    selected.forEach((index, position) => {
+      fitted[index] = vector[position];
+    });
+    (trialShape as { d: string }).d = replacePathNumbers(trialShape.d, fitted);
+    const result = await renderPixels(drawingSvg(id, trial), background);
+    return rgbError(originalPixels, result);
+  }
+
+  const fit = await coordinateSearch(
+    start,
+    evaluate,
+    selected.map(() => step),
+    selected.map(() => 0.05),
+    rounds,
+  );
+  const vector = fit.values.map((value) => Math.round(value * 1000) / 1000);
+  const finalScore = await evaluate(vector);
+  const fitted = [...numbers];
+  selected.forEach((index, position) => {
+    fitted[index] = vector[position];
+  });
+
+  await mutate(file, (data) => {
+    const node = pathNode(find(data.drawing, targetId), targetId);
+    (node as { d: string }).d = replacePathNumbers(node.d, fitted);
+  });
+  console.log(
+    `fitted path ${targetId} · RGB error ${fit.initialScore.toFixed(2)} -> ${finalScore.toFixed(2)}`,
+  );
 }
 
 async function reorderDrawing(args: string[]) {
@@ -538,8 +916,10 @@ async function undoDrawing(args: string[]) {
 async function publishDrawing(args: string[]) {
   const [file, id] = args;
   if (!isDrawingId(id)) throw new Error("publish needs a reference drawing id");
-  const data = await readScene(file);
+  const opened = await readScene(file);
+  const data = compactPalette(opened);
   validate(id, data);
+  if (data !== opened) await writeScene(file, data);
   const svg = drawingSvg(id, data);
   const { reference, background } = await referencePanel(id);
   const { error } = await compare(reference, svg, background);
@@ -555,11 +935,13 @@ function usage() {
   bun src/editor.ts open <id> [file] [--replace]
   bun src/editor.ts inspect <file>
   bun src/editor.ts render <file> [--size px] [--grid] [--svg out.svg] [--png out.png]
-  bun src/editor.ts compare <id> <file> [--out comparison.png]
+  bun src/editor.ts compare <id> <file> [--out comparison.png] [--ink #rrggbb] [--tolerance n] [--ink-out ink.png]
   bun src/editor.ts set <file> <node> <property.path> <json-or-string>
   bun src/editor.ts palette <file> <index> <#rrggbb|#rrggbbaa>
   bun src/editor.ts add <file> <group> <node-json|@file> [index]
-  bun src/editor.ts transform <file> <node> <x> <y> <scale> <angle> [pivot-x pivot-y]
+  bun src/editor.ts transform <file> <node> <x> <y> <scale|sx,sy> <angle> [pivot-x pivot-y]
+  bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--rounds n]
+  bun src/editor.ts fit-path <id> <file> <node> [--indexes n,n] [--step n] [--rounds n]
   bun src/editor.ts reorder <file> <node> <index>
   bun src/editor.ts remove <file> <node>
   bun src/editor.ts undo <file>
@@ -580,6 +962,8 @@ try {
   else if (command === "palette") await paletteDrawing(args);
   else if (command === "add") await addDrawing(args);
   else if (command === "transform") await transformDrawing(args);
+  else if (command === "fit") await fitDrawing(args);
+  else if (command === "fit-path") await fitPathDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);
   else if (command === "remove") await removeDrawing(args);
   else if (command === "undo") await undoDrawing(args);

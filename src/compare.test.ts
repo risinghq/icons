@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { svg } from "./svg";
-import { compare, size } from "./compare";
+import { compare, compareInk, size } from "./compare";
 
 test("the overlay averages two images and the difference amplifies channel errors", async () => {
   const source = await sharp({
@@ -18,6 +18,30 @@ test("the overlay averages two images and the difference amplifies channel error
   expect(error).toBe(30);
   const data = await sharp(strip).removeAlpha().raw().toBuffer();
   expect([0, 1, 2, 3].map((index) => data[index * size * 3])).toEqual([20, 50, 35, 120]);
+});
+
+test("an ink comparison measures position, size, coverage and overlap", async () => {
+  const source = await sharp(
+    Buffer.from(
+      svg(
+        '<rect width="100" height="100" fill="black"/><rect x="25" y="25" width="50" height="50" fill="white"/>',
+        size,
+      ),
+    ),
+  )
+    .png()
+    .toBuffer();
+  const drawing = svg(
+    '<rect width="100" height="100" fill="black"/><rect x="37.5" y="25" width="50" height="50" fill="white"/>',
+    size,
+  );
+  const proof = await compareInk(source, drawing, "#000000", "#ffffff");
+  expect(proof.reference.box).toEqual([48, 48, 96, 96]);
+  expect(proof.render.box).toEqual([72, 48, 96, 96]);
+  expect(proof.reference.coverage).toBeCloseTo(0.25, 2);
+  expect(proof.iou).toBeGreaterThan(0);
+  expect(proof.iou).toBeLessThan(1);
+  expect((await sharp(proof.strip).metadata()).width).toBe(size * 3);
 });
 
 test("a new mark can be traced, exported and compared", async () => {

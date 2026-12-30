@@ -46,3 +46,30 @@ export function compose(data: Scene, palette: readonly Paint[]) {
     return ink;
   });
 }
+
+export function compactPalette(data: Scene): Scene {
+  const used = new Set<number>();
+  recolor(data.drawing, (value) => {
+    if (!/^\d+$/.test(value)) throw new Error("Invalid scene color " + value);
+    used.add(Number(value));
+    return value;
+  });
+  for (const index of used) {
+    if (!data.palette[index]) throw new Error("Unknown scene color " + index);
+  }
+
+  const kept = data.palette
+    .map((color, index) => ({ color, index }))
+    .filter(({ index }) => used.has(index));
+  if (kept.length === data.palette.length) return data;
+  const remap = new Map(kept.map(({ index }, position) => [index, String(position)]));
+  return {
+    ...data,
+    palette: kept.map(({ color }) => color),
+    drawing: recolor(data.drawing, (value) => {
+      const index = remap.get(Number(value));
+      if (index === undefined) throw new Error("Unknown scene color " + value);
+      return index;
+    }),
+  };
+}
