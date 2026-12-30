@@ -1,7 +1,5 @@
 import { artwork } from "./layers";
 import { renderIcon } from "./svg";
-import { recipeFor } from "./models";
-import { cameraLayers } from "./camera";
 import { reconstruct } from "./reconstruct";
 import sharp from "sharp";
 export type Format = "tile" | "mark" | "mono" | "image";
@@ -17,14 +15,13 @@ export async function corner(source: Buffer) {
   return "#" + pixel.toString("hex");
 }
 
-export async function trace(source: Buffer, format: Format, id = "import") {
+export async function trace(source: Buffer, format: Format) {
   const { width, height } = await sharp(source).metadata();
   if (width !== height || width < 3)
     throw new Error("Crop your icon to a square at least 3 pixels wide");
   const background = await corner(source);
-  const recipe = id === "app1-4" ? cameraLayers : recipeFor(id);
-  const layers = recipe ?? (await reconstruct(source, format, background, id));
-  const drawing = renderIcon(id, () => artwork(layers), 1024);
+  const layers = await reconstruct(source, format, background);
+  const drawing = renderIcon("import", () => artwork(layers), 1024);
   return { layers, drawing, background };
 }
 

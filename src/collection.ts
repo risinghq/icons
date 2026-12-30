@@ -1,6 +1,7 @@
+import { study } from "./references";
 import { loadIcon } from "./catalog";
 import sharp from "sharp";
-import { trace, type Format } from "./trace";
+import { type Format } from "./trace";
 import { compare } from "./compare";
 
 type Crop = [x: number, y: number, width: number, height?: number];
@@ -150,7 +151,7 @@ async function collect(folder: string) {
     for (const [index, box] of crops.entries()) {
       const id = prefix + "-" + (index + 1);
       const sample = await crop(source, scale, box);
-      const { layers, background, drawing } = await trace(sample, mode, id);
+      const { layers, background, drawing } = await study(sample, mode, id);
       const { strip, error } = await compare(sample, drawing, background);
 
       const base = "out/collection/" + id;

@@ -98,7 +98,7 @@ symbol with different paint, angle and scale. The [table helper](../src/table.ts
 rotates an action and the entire grid together. Its menu variant uses
 thinner lines and lighter cell shading.
 
-To reuse a trace, copy the JSON from [the atlas](comparison.md) or
+To reuse a drawing, copy the JSON from [the atlas](comparison.md) or
 `out/trace.json` beside a new recipe as `art.json`. Use a monochrome trace
 to recolor a silhouette. In a [color trace](../src/surface.ts) each palette
 entry paints one contour in plane order. Changing a red, green or blue

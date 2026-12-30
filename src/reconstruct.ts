@@ -62,7 +62,6 @@ export async function reconstruct(
   source: Buffer,
   format: Format,
   background: string,
-  id = "",
 ): Promise<Surface> {
   const rgb = await sharp(source)
     .resize(size, size, { fit: "fill" })
@@ -83,24 +82,11 @@ export async function reconstruct(
     Math.max(Math.abs(x - r), Math.abs(y - g), Math.abs(z - b)),
   );
 
-  if (format === "mono" || id.startsWith("app17p-")) {
+  if (format === "mono") {
     const tone = ink(difference, r);
     const foreground = "#" + tone.toString(16).padStart(2, "0").repeat(3);
     result.palette.push(foreground);
     const levels = [contour(difference, size + 2, Math.max(0.5, Math.abs(r - tone) / 2), 0.25)];
-
-    if (id.startsWith("17-")) {
-      const shade = Number(id.slice(3)) <= 8 ? 205 : 235;
-      const cells = contour(difference, size + 2, (r - shade) * 0.62, 0.65);
-      result.palette.unshift("#" + shade.toString(16).repeat(3));
-      levels.unshift(cells);
-    }
-
-    if (id.startsWith("app17p-")) {
-      result.palette.unshift(id === "app17p-4" ? "#cccccc" : "#999999");
-      levels[0] = contour(difference, size + 2, 175, 0.3);
-      levels.unshift(contour(difference, size + 2, 48, 0.3));
-    }
 
     result.planes.push(levels);
     return result;

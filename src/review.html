@@ -81,7 +81,7 @@
     for (const group of new Set(entries.map((item) => item.group))) {
       if (!/^\d+$/.test(group)) continue;
       const count = entries.filter((item) => item.group === group).length;
-      select.add(new Option("Sheet " + group + " · " + count + " traced", group));
+      select.add(new Option("Sheet " + group + " · " + count + " drawings", group));
     }
 
     const requested = location.hash.slice(1);
