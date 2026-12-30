@@ -1,3 +1,4 @@
+import { isDrawingId, loadLayers } from "./library";
 import { design } from "./study";
 import { Resvg } from "@resvg/resvg-js";
 import { loadIcon, names } from "./catalog";
@@ -72,9 +73,11 @@ async function gallery() {
 
 const target = process.argv[2];
 if (!target) await gallery();
-else if (target.endsWith(".json") || /^\d+-\d+$/.test(target)) {
-  const file = target.endsWith(".json") ? target : "out/atlas/" + sourceFor(target) + ".json";
-  const data = await Bun.file(file).json();
+else if (target.endsWith(".json") || isDrawingId(target)) {
+  const data = target.endsWith(".json")
+    ? await Bun.file(target).json()
+    : await loadLayers(sourceFor(target));
+  if (!data.family) await Bun.write("out/imported/layers.json", JSON.stringify(data, null, 2));
   const drawing = data.family ? undefined : artwork(data);
   const recipe = drawing ? () => drawing : design(data);
   await exportSet("out/imported", (px) => renderIcon(target, recipe, px));

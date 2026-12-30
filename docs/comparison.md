@@ -67,3 +67,38 @@ The 264 positions include repeated designs. The RGB error in
 `out/atlas/results.json` averages the absolute differences across all
 channels of a 192 × 192 image before amplification. A lower number means
 closer pixels. A missing eye on a large background can still score well.
+
+## Render a packaged drawing
+
+```sh
+bun run render app11-1
+bun run render logo4p-2
+bun run render 10-102
+```
+
+Each run writes the editable paths and palette to `out/imported/layers.json`
+alongside SVG, PNG and ICO files. The [library](../library) includes the
+264 original positions and 91 additional drawings. It includes repeats.
+
+| Prefix  | Example    | Source                                                 |
+| ------- | ---------- | ------------------------------------------------------ |
+| Numeric | `10-102`   | Original sheets. The phone preview labels these R.     |
+| app     | `app4-1`   | First drawing in 4.jpg                                 |
+| app     | `app4p-1`  | First mark in 4.png. A p suffix identifies PNG sheets. |
+| logo    | `logo4p-1` | Mark with its lettering. The preview labels these L.   |
+
+## Compare the additional sheets
+
+```sh
+bun run collection /mnt/c/Users/david/Downloads/icons
+```
+
+Open `out/collection/index.html` for the 69 standalone crops and 22
+lockups. The comparison strips use the same four panels as `compare`.
+Ten positions also show an independent TypeScript drawing. The [crop
+list](../src/collection.ts) uses reading order. 11-3 is the placement
+reference for the [mobile simulation](studio.md#mobile-preview).
+
+After generating both the atlas and the additional collection, run
+`bun src/library.ts` to rebuild the packaged layers. It groups compressed
+JSON by sheet. Rebuild the studio after changing the library.

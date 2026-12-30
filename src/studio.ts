@@ -1,3 +1,4 @@
+import { mobile } from "./phone";
 import {
   families,
   design,
@@ -125,12 +126,12 @@ function select(i: number) {
       y: "Offset Y",
       radius: "Corners",
       angle: "Rotation",
-      count: family === "Flower" ? "Petals" : "Bars",
+      count: family === "Flower" ? "Petals" : family === "Mascots" ? "Points" : "Bars",
     };
     row.append(names[key] ?? key, range, value);
     const motif = families[family][study.variant];
     row.hidden =
-      (key === "count" && family !== "Flower" && motif !== "Wave") ||
+      (key === "count" && family !== "Flower" && motif !== "Wave" && motif !== "Flash") ||
       (key === "weight" && motif === "Playback");
     return row;
   });
@@ -287,3 +288,9 @@ open.onchange = async () => {
   open.value = "";
 };
 showFamily(family);
+
+mobile(() => ({
+  name: label(active(), index),
+  url: url(active(), 1024),
+  color: active().colors[0],
+}));

@@ -1,4 +1,5 @@
 interface Environment {
+  ASSETS: { fetch(request: Request): Promise<Response> };
   DB: {
     prepare(sql: string): {
       bind(...values: (string | number)[]): {
@@ -25,7 +26,7 @@ function respond(body: string, status: number, extra: Record<string, string> = {
       "Content-Type": "text/html; charset=utf-8",
       "Cache-Control": "private, no-store",
       "Content-Security-Policy":
-        "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
+        "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",
       "X-Content-Type-Options": "nosniff",
       ...extra,
     },
@@ -104,13 +105,26 @@ export async function serve(
     }
   }
 
-  if (request.method !== "GET" || (path !== "/" && path !== "/login"))
+  const drawing = /^\/drawings\/\d+\.json$/.test(path);
+  if (request.method !== "GET" || (!drawing && path !== "/" && path !== "/login"))
     return respond("Not found", 404);
   const signedIn =
     token &&
     (await env.DB.prepare("SELECT username FROM sessions WHERE digest=? AND expires>?")
       .bind(await digest(token), Date.now())
       .first());
+  if (drawing) {
+    if (!signedIn) return respond("Sign in again", 401);
+    const asset = await env.ASSETS.fetch(request);
+    if (!asset.ok) return respond("Drawing unavailable", 404);
+    return new Response(asset.body, {
+      headers: {
+        "Content-Type": "application/json",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   if (signedIn)
     return path === "/" ? respond(pages.studio, 200) : respond("", 303, { Location: "/" });
   return path === "/login" ? respond(pages.login, 200) : redirect("/login", "");

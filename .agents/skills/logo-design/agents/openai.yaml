@@ -1,0 +1,4 @@
+interface:
+  display_name: "Logo Design"
+  short_description: "Explore original marks and compare identity proofs"
+  default_prompt: "Use $logo-design to compare the supplied marks at their smallest intended size."

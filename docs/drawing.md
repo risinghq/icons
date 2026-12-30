@@ -116,6 +116,24 @@ A trace captures color regions. It cannot identify a wing, a face or
 which highlights belong to one light source. Use a named part when you
 need to change those features independently.
 
+## Build a character
+
+Use the [construction functions](../src/construction.ts) to make a spiked
+outline with `burst`, draw its rounded border with `sticker` and position a
+pair of `pupils`. [Flash and Comet](../src/mascots.ts) share the eyes and
+border. [Gecko](../apps/gecko/icon.ts) uses a separate ringed eye.
+[Wisp](../apps/wisp/icon.ts) clips overlapping radial lights to a shape.
+[Squid](../apps/squid/icon.ts) uses runs of filled cells on a centered grid.
+
+For drawings that accept an ink override, compare both polarities.
+
+```sh
+bun src/polarity.ts eider swan gull goose
+```
+
+Open `out/polarity.png` at actual size. Each row shows 96, 16, 24, 32 and
+60 px in black and white.
+
 ## Check the exports
 
 Run `bun run render` to refresh the whole gallery. Inspect the first two

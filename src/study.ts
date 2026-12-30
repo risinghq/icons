@@ -1,3 +1,4 @@
+import { comet, flash, hatchling } from "./mascots";
 import { cutout, ellipse, fill, group, move, path, rect, repeat, type Icon } from "./drawing";
 import { finishes, fold, petal, ribbon, surface, type Colors, type Finish } from "./finish";
 
@@ -6,6 +7,7 @@ export const families = {
   Verbatim: ["Wave", "Playback", "Dialogue"],
   Tasks: ["Done", "Stack", "List"],
   Flower: ["Bloom", "Pinwheel", "Daisy"],
+  Mascots: ["Gecko", "Flash", "Comet"],
 } as const;
 export type Family = keyof typeof families;
 export const limits = {
@@ -117,6 +119,12 @@ export function design(study: Study): Icon {
 
     function motif() {
       switch (families[family][variant]) {
+        case "Gecko":
+          return move(hatchling(ink, colors[0], w + 2, gap, small), { scale: 0.83, y: -5 });
+        case "Flash":
+          return flash(count, w * 0.32, gap, ink, colors[0], small);
+        case "Comet":
+          return comet(w * 0.35, gap, ink, colors[0], small);
         case "Eclipse":
           return group(
             cutout(fill(ellipse(49, 51, 30 + w * 0.35), ink), ellipse(60 + gap, 36, 30)),
