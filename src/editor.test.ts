@@ -114,6 +114,11 @@ test("an agent can inspect, edit, compare, undo and publish a scene master", asy
       expect(result.exitCode, result.stderr.toString()).toBe(0);
     }
 
+    const beforeMisplaced = readFileSync(file, "utf8");
+    const misplaced = run(cwd, env, "set", file, "n1", "shape.d", "M0 0H9V9Z");
+    expect(misplaced.exitCode).toBe(1);
+    expect(misplaced.stderr.toString()).toContain("n1 is a group node without shape");
+    expect(readFileSync(file, "utf8")).toBe(beforeMisplaced);
     const invalid = run(cwd, env, "set", file, "n2", "paint", "not-a-color");
     expect(invalid.exitCode).toBe(1);
     expect(invalid.stderr.toString()).toContain("not-a-color");

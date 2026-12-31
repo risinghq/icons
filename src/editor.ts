@@ -27,16 +27,16 @@ import { renderIcon } from "./svg";
 
 type Entry = { node: Drawing; depth: number };
 
-const editableRoots = new Set([
-  "shape",
-  "paint",
-  "line",
-  "transform",
-  "boundary",
-  "holes",
-  "light",
-  "radius",
-]);
+const editableRoots: Record<Drawing["kind"], readonly string[]> = {
+  paint: ["shape", "paint", "line"],
+  group: [],
+  move: ["transform"],
+  clip: ["boundary"],
+  cutout: ["holes"],
+  screen: [],
+  soften: ["radius"],
+  shadow: ["light"],
+};
 
 function entries(drawing: Drawing, depth = 0): Entry[] {
   const result: Entry[] = [{ node: drawing, depth }];
@@ -248,10 +248,14 @@ function setProperty(data: Scene, id: string, path: string, value: unknown) {
   const parts = path.split(".");
   if (path === "paint") value = indexedPaintValue(data, value);
   if (parts.some((part) => !part)) throw new Error("Invalid property path " + path);
-  if (!editableRoots.has(parts[0]))
-    throw new Error("Edit one of " + [...editableRoots].join(", ") + "; got " + parts[0]);
+  const node = find(data.drawing, id);
+  const roots = editableRoots[node.kind];
+  if (!roots.includes(parts[0])) {
+    const choices = roots.length ? "edit " + roots.join(", ") : "it has no editable properties";
+    throw new Error(`${id} is a ${node.kind} node without ${parts[0]}; ${choices}`);
+  }
 
-  let target: Record<string, unknown> | unknown[] = find(data.drawing, id);
+  let target: Record<string, unknown> | unknown[] = node;
   for (const [index, part] of parts.slice(0, -1).entries()) {
     const next = (target as Record<string, unknown>)[part];
     if (next === undefined) {
