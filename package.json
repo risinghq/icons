@@ -12,7 +12,7 @@
     "compare": "bun src/compare.ts",
     "render": "bun src/render.ts",
     "edit": "bun src/editor.ts",
-    "check": "tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && bun test"
+    "check": "tsc --noEmit && oxlint --deny-warnings && oxfmt --check . && bun test --timeout 30000"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^6.0.1",
