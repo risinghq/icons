@@ -306,6 +306,39 @@ test("publish tightens an outline limit and refuses a worse shape", async () => 
   }
 });
 
+test("add refuses a misplaced or missing field and leaves the scene alone", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-fields-"));
+  try {
+    const file = join(cwd, "scene.json");
+    const square = {
+      kind: "paint",
+      shape: { kind: "rect", x: 10, y: 10, width: 80, height: 80, rx: 0 },
+      paint: "#000000",
+    };
+    const drawing = { kind: "group", id: "root", children: [{ ...square, paint: "0" }] };
+    const scene = JSON.stringify({ model: "scene", tile: false, palette: ["#000000"], drawing });
+    writeFileSync(file, scene);
+
+    const add = (node: object) => run(cwd, {}, "add", file, "root", JSON.stringify(node));
+    const flatShadow = add({ kind: "shadow", dy: 5, light: {}, child: square });
+    expect(flatShadow.exitCode).not.toBe(0);
+    expect(flatShadow.stderr.toString()).toContain("shadow has no field dy");
+
+    const stops = [
+      [0, "#000000"],
+      [1, "#ffffff"],
+    ];
+    const radialWithoutCenter = add({ ...square, paint: { kind: "radial", radius: 0.5, stops } });
+    expect(radialWithoutCenter.exitCode).not.toBe(0);
+    expect(radialWithoutCenter.stderr.toString()).toContain("radial needs center");
+    expect(readFileSync(file, "utf8")).toBe(scene);
+
+    expect(add({ kind: "shadow", light: { dy: 5 }, child: square }).exitCode).toBe(0);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("fit-path moves and widens the points of a taper", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "icon-editor-fit-taper-"));
   try {

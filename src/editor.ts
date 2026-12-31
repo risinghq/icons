@@ -8,6 +8,7 @@ import { isDrawingId, loadLayers, saveLayers } from "./library";
 import { saveProof } from "./proof-store";
 import { referencePanel } from "./proof-image";
 import { compactPalette, normalizeColor, type Scene } from "./scene";
+import { checkFields } from "./scene-fields";
 import {
   compare,
   compareInk,
@@ -198,6 +199,7 @@ function drawingSvg(name: string, data: Scene, px = 1024) {
 }
 
 function validate(name: string, data: Scene) {
+  checkFields(data.drawing);
   new Resvg(drawingSvg(name, data, 24)).render();
 }
 
