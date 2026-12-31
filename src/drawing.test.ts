@@ -60,6 +60,23 @@ test("a transformed cutout removes alpha on both layers", () => {
   expect(pixel(80, 30)).toEqual([255, 0, 0, 255]);
 });
 
+test("a linear paint follows its angle", () => {
+  const across = icon(() =>
+    fill(rect(0, 0, 100, 100), { kind: "linear", angle: 90, stops: [[0, "#ff0000"], [1, "#0000ff"]] }),
+  );
+  const pixel = sample(renderIcon("across", across, 100));
+  expect(pixel(4, 50)[0]).toBeGreaterThan(200);
+  expect(pixel(95, 50)[2]).toBeGreaterThan(200);
+  expect(pixel(4, 5)).toEqual(pixel(4, 95));
+
+  const down = icon(() =>
+    fill(rect(0, 0, 100, 100), { kind: "linear", stops: [[0, "#ff0000"], [1, "#0000ff"]] }),
+  );
+  const unangled = sample(renderIcon("down", down, 100));
+  expect(unangled(50, 4)[0]).toBeGreaterThan(200);
+  expect(unangled(50, 95)[2]).toBeGreaterThan(200);
+});
+
 test("a corners paint blends its four colours across the shape", () => {
   const blend = icon(() =>
     fill(rect(0, 0, 100, 100), corners("#000000", "#ff0000", "#00ff00", "#0000ff")),

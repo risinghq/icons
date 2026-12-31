@@ -3,7 +3,8 @@ export type TaperPoint = readonly [x: number, y: number, width: number];
 export type CornerPoint = readonly [x: number, y: number, radius: number];
 type Stop = readonly [number, string];
 type Gradient = Readonly<
-  | { kind: "linear"; stops: readonly Stop[] }
+  // angle is degrees clockwise from top-to-bottom; 90 runs left to right.
+  | { kind: "linear"; angle?: number; stops: readonly Stop[] }
   | { kind: "radial"; center: Point; radius: number; stops: readonly Stop[] }
   // Blends four colours across the shape's bounds: [top-left, top-right,
   // bottom-left, bottom-right].

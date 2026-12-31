@@ -74,7 +74,9 @@ Coordinates start at the top left. A drawing can extend past the edge.
   outline runs smoothly through all of them. For a shape with straight sides,
   pass `[x, y, radius]` corners to `polygon`. A radius of 0 keeps a corner sharp.
 - Paint a shape with `fill` or `stroke`. Pass a color, a vertical
-  `linear` gradient or a radial `glow`. For a glow, express the center,
+  `linear` gradient or a radial `glow`. A `linear` runs top to bottom
+  by default; `angle` turns it in degrees clockwise, so 90 runs left
+  to right. For a glow, express the center,
   radius and ordered stop offsets as fractions of the shape's bounds.
   For a background lit differently in every corner, `corners` blends the
   four colors [top-left, top-right, bottom-left, bottom-right] across the

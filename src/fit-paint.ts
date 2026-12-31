@@ -73,7 +73,7 @@ function probePaints(paint: Paint, [dark, light]: [string, string]): Paint[] {
     [0, dark],
     [1, light],
   ] as const;
-  if (paint.kind === "linear") return [{ kind: "linear", stops: ramp }];
+  if (paint.kind === "linear") return [{ ...paint, stops: ramp }];
   if (paint.kind === "radial") return [{ ...paint, stops: ramp }];
   return [
     { kind: "corners", colors: [dark, light, dark, light] },
@@ -124,7 +124,7 @@ function stopWeights(offsets: readonly number[], t: number, weights: Float64Arra
 function paintKey(paint: Paint) {
   if (typeof paint === "string") return "flat " + paint;
   if ("colors" in paint) return "corners " + paint.colors.join(",");
-  return `${paint.kind} ${JSON.stringify(paint.stops)} ${"center" in paint ? JSON.stringify([paint.center, paint.radius]) : ""}`;
+  return `${paint.kind} ${JSON.stringify(paint.stops)} ${"center" in paint ? JSON.stringify([paint.center, paint.radius]) : ""} ${"angle" in paint ? paint.angle : ""}`;
 }
 
 type Group = {

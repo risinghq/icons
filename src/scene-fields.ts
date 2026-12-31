@@ -18,7 +18,7 @@ const kinds: Record<string, Fields> = {
   tile: { required: [] },
   ellipse: { required: ["cx", "cy", "rx", "ry"] },
   rect: { required: ["x", "y", "width", "height", "rx"] },
-  linear: { required: ["stops"] },
+  linear: { required: ["stops"], optional: ["angle"] },
   radial: { required: ["center", "radius", "stops"] },
   corners: { required: ["colors"] },
 };

@@ -60,8 +60,13 @@ function gradient(paint: Exclude<Paint, string | { kind: "corners" }>, id: strin
     })
     .join("");
 
-  if (paint.kind === "linear")
-    return `<linearGradient id="${id}" x2="0" y2="1">${stops}</linearGradient>`;
+  if (paint.kind === "linear") {
+    const radian = ((paint.angle ?? 0) * Math.PI) / 180;
+    const dx = Math.sin(radian) / 2;
+    const dy = Math.cos(radian) / 2;
+    finite("angle", paint.angle ?? 0);
+    return `<linearGradient id="${id}" x1="${0.5 - dx}" y1="${0.5 - dy}" x2="${0.5 + dx}" y2="${0.5 + dy}">${stops}</linearGradient>`;
+  }
   const [cx, cy] = paint.center;
   if (finite("radius", paint.radius) <= 0) throw new Error("radius must be positive");
   return `<radialGradient id="${id}" cx="${finite("cx", cx)}" cy="${finite("cy", cy)}" r="${paint.radius}">${stops}</radialGradient>`;
