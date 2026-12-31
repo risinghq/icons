@@ -114,6 +114,10 @@ function inkDistanceSquared(point: number[], targets: number[][]) {
   return best;
 }
 
+export function distanceToInkSquared(point: number[], ink: string) {
+  return inkDistanceSquared(point, inkTarget(ink));
+}
+
 function inkMask(data: Buffer, ink: string, tolerance: number) {
   const targets = inkTarget(ink);
   const limit = tolerance * tolerance;

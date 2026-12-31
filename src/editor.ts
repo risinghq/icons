@@ -18,7 +18,7 @@ import {
   type InkComponent,
   type InkStats,
 } from "./compare";
-import { traceInk } from "./ink-trace";
+import { traceInk, traceMask } from "./ink-trace";
 import { renderIcon } from "./svg";
 
 type Entry = { node: Drawing; depth: number };
@@ -1010,6 +1010,17 @@ function requireCanvasCoordinates(data: Scene, id: string) {
     );
 }
 
+function channelMask(data: Buffer, threshold: number) {
+  if (!Number.isFinite(threshold) || threshold < 0 || threshold > 255)
+    throw new Error("--min-channel must be between 0 and 255");
+  const mask = new Uint8Array(size * size);
+  for (let pixel = 0; pixel < size * size; pixel++) {
+    const at = pixel * 3;
+    mask[pixel] = Math.max(data[at], data[at + 1], data[at + 2]) >= threshold ? 1 : 0;
+  }
+  return mask;
+}
+
 async function traceShapeDrawing(args: string[]) {
   const [id, file, targetId] = args;
   if (!isDrawingId(id) || !file || !targetId)
@@ -1017,12 +1028,17 @@ async function traceShapeDrawing(args: string[]) {
   const original = await readScene(file);
   const target = find(original.drawing, targetId);
   const explicitInk = option(args, "--ink");
-  const material = traceMaterial(
-    original,
-    target,
-    targetId,
-    explicitInk ? explicitTraceInk(explicitInk) : undefined,
-  );
+  const minimumChannel = option(args, "--min-channel");
+  if (explicitInk && minimumChannel) throw new Error("Use either --ink or --min-channel");
+  const material =
+    minimumChannel && target.kind === "paint"
+      ? { ink: "", paint: undefined }
+      : traceMaterial(
+          original,
+          target,
+          targetId,
+          explicitInk ? explicitTraceInk(explicitInk) : undefined,
+        );
   requireCanvasCoordinates(original, targetId);
 
   const { reference, background } = await referencePanel(id);
@@ -1030,24 +1046,20 @@ async function traceShapeDrawing(args: string[]) {
   const tolerance = Number(option(args, "--tolerance") ?? 64);
   const component = Number(option(args, "--component") ?? 1) - 1;
   const smooth = Number(option(args, "--smooth") ?? 0.55);
-  const traced = traceInk(originalPixels, material.ink, {
-    tolerance,
+  const traceOptions = {
     component,
     smooth,
     includeEdges: args.includes("--include-edges"),
     fill: args.includes("--fill-holes"),
-  });
+  };
+  const traced = minimumChannel
+    ? traceMask(channelMask(originalPixels, Number(minimumChannel)), traceOptions)
+    : traceInk(originalPixels, material.ink, { ...traceOptions, tolerance });
 
   const beforePixels = await renderPixels(drawingSvg(id, original), background);
   const beforeError = rgbError(originalPixels, beforePixels);
   await mutate(file, (data) => {
     const node = find(data.drawing, targetId);
-    const replacement = traceMaterial(
-      data,
-      node,
-      targetId,
-      explicitInk ? explicitTraceInk(explicitInk) : undefined,
-    );
     requireCanvasCoordinates(data, targetId);
     const shape: Shape = { kind: "path", d: traced.d };
     if (node.kind === "paint") {
@@ -1056,6 +1068,12 @@ async function traceShapeDrawing(args: string[]) {
       return;
     }
 
+    const replacement = traceMaterial(
+      data,
+      node,
+      targetId,
+      explicitInk ? explicitTraceInk(explicitInk) : undefined,
+    );
     const paint: Drawing = { kind: "paint", shape, paint: replacement.paint!, id: targetId };
     if (data.drawing.id === targetId) {
       (data as { drawing: Drawing }).drawing = paint;

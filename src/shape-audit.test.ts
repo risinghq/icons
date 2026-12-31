@@ -72,3 +72,77 @@ test("shape-audit ranks a local material contour mismatch through its CLI", asyn
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("shape-audit assigns reference pixels to their nearest scene material", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "shape-audit-ownership-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const corner = (x: number, y: number) => ({
+      kind: "paint",
+      shape: { kind: "rect", x, y, width: 10, height: 10, rx: 1 },
+      paint: "1",
+    });
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#100e16", "#eaf7ff", "#c0efff", "#0665ff"],
+      drawing: {
+        kind: "group",
+        children: [
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 0, y: 0, width: 100, height: 100, rx: 0 },
+            paint: "0",
+          },
+          corner(8, 8),
+          corner(82, 8),
+          corner(8, 82),
+          corner(82, 82),
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 35, y: 35, width: 30, height: 30, rx: 4 },
+            paint: {
+              kind: "linear",
+              stops: [
+                [0, "2"],
+                [1, "3"],
+              ],
+            },
+          },
+        ],
+      },
+    };
+    writeFileSync(join(library, "92.json.gz"), gzipSync(JSON.stringify({ "92-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#100e16"/><rect x="8" y="8" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="82" y="8" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="8" y="82" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="82" y="82" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="35" y="35" width="30" height="30" rx="4" fill="#d2f3ff"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "92.json.gz"),
+      gzipSync(JSON.stringify({ "92-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const out = join(cwd, "audit.json");
+    const result = Bun.spawnSync(
+      [process.execPath, join(import.meta.dir, "shape-audit.ts"), "--ids", "92-1", "--out", out],
+      {
+        cwd,
+        env: { ...process.env, ICONS_LIBRARY: library, ICONS_PROOFS: proofs },
+      },
+    );
+    expect(result.exitCode, result.stderr.toString()).toBe(0);
+    const rows = JSON.parse(readFileSync(out, "utf8"));
+    const white = rows.find((row: { ink: string }) => row.ink === "#eaf7ff");
+    expect(white).toBeDefined();
+    expect(white.overlap).toBeGreaterThan(0.9);
+    expect(white.contourMean).toBeLessThan(1);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

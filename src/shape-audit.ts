@@ -5,6 +5,7 @@ import {
   centralInkMask,
   centralInkMeasurement,
   compareMasks,
+  distanceToInkSquared,
   dilateMask,
   measureMaskComponents,
   pixels,
@@ -87,9 +88,12 @@ function maskedRgbError(original: Buffer, rendered: Buffer, mask: Uint8Array) {
   return count ? total / (count * 3) : null;
 }
 
-function localizedInkMasks(analysis: ReturnType<typeof analyzeInk>) {
-  const beforeMask = centralInkMask(analysis.referenceMeasured);
-  const afterMask = centralInkMask(analysis.renderMeasured);
+function localizedInkMasks(
+  referenceMeasured: ReturnType<typeof measureMaskComponents>,
+  renderMeasured: ReturnType<typeof measureMaskComponents>,
+) {
+  const beforeMask = centralInkMask(referenceMeasured);
+  const afterMask = centralInkMask(renderMeasured);
   if (!beforeMask && !afterMask) return undefined;
   const empty = new Uint8Array(size * size);
   const render = afterMask ?? empty;
@@ -103,6 +107,38 @@ function localizedInkMasks(analysis: ReturnType<typeof analyzeInk>) {
   }
 
   return { reference, render };
+}
+
+type MaterialSpec = { ink: string; tolerance: number };
+
+function assignedInkMasks(data: Buffer, materials: MaterialSpec[]) {
+  const masks = new Map(materials.map(({ ink }) => [ink, new Uint8Array(size * size)]));
+
+  for (let pixel = 0; pixel < size * size; pixel++) {
+    const at = pixel * 3;
+    const point = [data[at], data[at + 1], data[at + 2]];
+    let bestInk = "";
+    let bestDistance = Infinity;
+    let bestTolerance = 0;
+
+    for (const { ink, tolerance } of materials) {
+      const distance = distanceToInkSquared(point, ink);
+      if (distance >= bestDistance) continue;
+      bestInk = ink;
+      bestDistance = distance;
+      bestTolerance = tolerance;
+    }
+
+    if (bestDistance <= bestTolerance * bestTolerance) masks.get(bestInk)![pixel] = 1;
+  }
+
+  return masks;
+}
+
+function maskCoverage(mask: Uint8Array) {
+  let count = 0;
+  for (const pixel of mask) count += pixel;
+  return count / (size * size);
 }
 
 function inkCoverage(analysis: ReturnType<typeof analyzeInk>) {
@@ -136,18 +172,29 @@ async function auditEntry({ id, master, proof }: Entry) {
   const scene = sceneLayers(master);
   const rows: AuditRow[] = [];
 
-  for (const ink of paintMaterials(scene.drawing, scene.palette)) {
-    const selected = adaptiveInkAnalysis(original, rendered, ink);
-    const analysis = selected.analysis;
-    const masks = localizedInkMasks(analysis);
+  const materials = [...paintMaterials(scene.drawing, scene.palette)].map((ink) => ({
+    ink,
+    ...adaptiveInkAnalysis(original, rendered, ink),
+  }));
+  const materialSpecs = materials.map(({ ink, tolerance }) => ({ ink, tolerance }));
+  const referenceMasks = assignedInkMasks(original, materialSpecs);
+  const renderMasks = assignedInkMasks(rendered, materialSpecs);
+
+  for (const { ink, tolerance } of materials) {
+    const referenceMeasured = measureMaskComponents(referenceMasks.get(ink)!);
+    const renderMeasured = measureMaskComponents(renderMasks.get(ink)!);
+    const masks = localizedInkMasks(referenceMeasured, renderMeasured);
     if (!masks) continue;
     const before = maskMeasurement(masks.reference);
     const after = maskMeasurement(masks.render);
     if (Math.max(before.coverage, after.coverage) < 0.002) continue;
-    const beforeCentral = centralInkMeasurement(analysis.referenceMeasured);
-    const afterCentral = centralInkMeasurement(analysis.renderMeasured);
-    const beforeTotal = analysis.match.before.stats.coverage;
-    const afterTotal = analysis.match.after.stats.coverage;
+    const beforeCentral = centralInkMeasurement(referenceMeasured);
+    const afterCentral = centralInkMeasurement(renderMeasured);
+    const beforeTotal = maskCoverage(referenceMasks.get(ink)!);
+    const afterTotal = maskCoverage(renderMasks.get(ink)!);
+    const referenceSupport = before.coverage * size * size;
+    const renderSupport = after.coverage * size * size;
+    if (referenceSupport < 24 || renderSupport < 24) continue;
     if (
       beforeTotal > 0.2 &&
       afterTotal > 0.2 &&
@@ -170,7 +217,7 @@ async function auditEntry({ id, master, proof }: Entry) {
       contourMean,
       contourP90: comparison.contour?.p90 ?? null,
       contourMax: comparison.contour?.max ?? null,
-      tolerance: selected.tolerance,
+      tolerance,
       referenceCoverage: before.coverage,
       renderCoverage: after.coverage,
       referenceParts: before.parts,

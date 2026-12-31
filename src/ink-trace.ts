@@ -1,4 +1,4 @@
-import { measureInkComponents, size, type InkComponent } from "./compare";
+import { measureInkComponents, measureMaskComponents, size, type InkComponent } from "./compare";
 import { contour } from "./contour";
 
 export type InkTrace = {
@@ -70,32 +70,27 @@ function scalePath(d: string, factor: number) {
   );
 }
 
-export function traceInk(
-  rgb: Buffer,
-  ink: string,
+export function traceMask(
+  mask: Uint8Array,
   {
-    tolerance = 64,
     component = 0,
     includeEdges = false,
     fill = false,
     smooth = 0.55,
   }: {
-    tolerance?: number;
     component?: number;
     includeEdges?: boolean;
     fill?: boolean;
     smooth?: number;
   } = {},
 ): InkTrace {
-  if (rgb.length !== size * size * 3) throw new Error("ink tracing needs a 192 x 192 RGB image");
-  if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance > 255)
-    throw new Error("ink tolerance must be between 0 and 255");
+  if (mask.length !== size * size) throw new Error("mask tracing needs a 192 x 192 mask");
   if (!Number.isInteger(component) || component < 0)
     throw new Error("component must be a nonnegative integer");
   if (!Number.isFinite(smooth) || smooth < 0 || smooth > 4)
     throw new Error("smooth must be between 0 and 4");
 
-  const measured = measureInkComponents(rgb, ink, tolerance);
+  const measured = measureMaskComponents(mask);
   const candidates = measured.components
     .filter((part) => includeEdges || !part.touchesEdge)
     .sort((a, b) => b.count - a.count);
@@ -104,7 +99,7 @@ export function traceInk(
     throw new Error(
       "found " +
         candidates.length +
-        " matching ink components; component " +
+        " matching mask components; component " +
         component +
         " is absent",
     );
@@ -115,6 +110,26 @@ export function traceInk(
   const shape = fill ? fillHoles(selected) : selected;
   const { field, width } = maskField(shape);
   const traced = contour(field, width, 0, smooth);
-  if (!traced) throw new Error("the selected ink component has no contour");
+  if (!traced) throw new Error("the selected mask component has no contour");
   return { d: scalePath(traced, 100 / size), component: chosen, components: candidates };
+}
+
+export function traceInk(
+  rgb: Buffer,
+  ink: string,
+  options: {
+    tolerance?: number;
+    component?: number;
+    includeEdges?: boolean;
+    fill?: boolean;
+    smooth?: number;
+  } = {},
+): InkTrace {
+  const tolerance = options.tolerance ?? 64;
+  if (rgb.length !== size * size * 3) throw new Error("ink tracing needs a 192 x 192 RGB image");
+  if (!Number.isFinite(tolerance) || tolerance < 0 || tolerance > 255)
+    throw new Error("ink tolerance must be between 0 and 255");
+
+  const measured = measureInkComponents(rgb, ink, tolerance);
+  return traceMask(measured.mask, options);
 }

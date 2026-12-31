@@ -496,3 +496,57 @@ test("opening a recipe master preserves its rendered pixels exactly", async () =
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("trace-shape can trace bright ink independently of its hue", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-trace-channel-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#090912", "#22ccff"],
+      drawing: {
+        kind: "group",
+        children: [
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 0, y: 0, width: 100, height: 100, rx: 0 },
+            paint: "0",
+          },
+          {
+            kind: "paint",
+            shape: { kind: "ellipse", cx: 50, cy: 50, rx: 14, ry: 10 },
+            paint: "1",
+          },
+        ],
+      },
+    };
+    writeFileSync(join(library, "91.json.gz"), gzipSync(JSON.stringify({ "91-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#090912"/><circle cx="50" cy="50" r="29" fill="#ff38c6"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "91.json.gz"),
+      gzipSync(JSON.stringify({ "91-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "91-1", file).exitCode).toBe(0);
+    const traced = run(cwd, env, "trace-shape", "91-1", file, "n3", "--min-channel", "80");
+    expect(traced.exitCode, traced.stderr.toString()).toBe(0);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, traced.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]));
+    const edited = JSON.parse(readFileSync(file, "utf8"));
+    expect(findNode(edited.drawing, "n3")?.shape?.kind).toBe("path");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
