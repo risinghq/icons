@@ -1,13 +1,14 @@
 import { measureInkComponents, measureMaskComponents, size, type InkComponent } from "./compare";
-import { contour } from "./contour";
+import { contourLoops } from "./contour";
+import type { Point } from "./drawing";
+import { fitCurves } from "./fit-curves";
 
 export type InkTrace = {
   d: string;
+  curves: number;
   component: InkComponent;
   components: InkComponent[];
 };
-
-const numberInPath = /-?(?:\d+(?:\.\d+)?|\.\d+)(?:e[+-]?\d+)?/gi;
 
 function borderPixels() {
   const border: number[] = [];
@@ -56,18 +57,27 @@ function fillHoles(mask: Uint8Array) {
   return filled;
 }
 
+// A mask has square pixel steps. Averaging each pixel with its neighbors turns
+// them into a slope, so the contour follows the edge instead of the steps.
 function maskField(mask: Uint8Array) {
   const width = size + 2;
   const field = new Float32Array(width * width).fill(-1);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) field[(y + 1) * width + x + 1] = mask[y * size + x] ? 1 : -1;
+  const inked = (x: number, y: number) =>
+    x >= 0 && y >= 0 && x < size && y < size && mask[y * size + x] ? 1 : -1;
+
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let total = 0;
+      for (const dy of [-1, 0, 1])
+        for (const dx of [-1, 0, 1]) total += inked(x + dx, y + dy) * (2 - dx * dx) * (2 - dy * dy);
+      field[(y + 1) * width + x + 1] = total / 16;
+    }
+  }
   return { field, width };
 }
 
-function scalePath(d: string, factor: number) {
-  return d.replace(numberInPath, (token) =>
-    String(Math.round(Number(token) * factor * 1000) / 1000),
-  );
+function canvasPoint([x, y]: Point): Point {
+  return [(x * 100) / size, (y * 100) / size];
 }
 
 export function traceMask(
@@ -76,19 +86,19 @@ export function traceMask(
     component = 0,
     includeEdges = false,
     fill = false,
-    smooth = 0.55,
+    within = 0.3,
   }: {
     component?: number;
     includeEdges?: boolean;
     fill?: boolean;
-    smooth?: number;
+    within?: number;
   } = {},
 ): InkTrace {
   if (mask.length !== size * size) throw new Error("mask tracing needs a 192 x 192 mask");
   if (!Number.isInteger(component) || component < 0)
     throw new Error("component must be a nonnegative integer");
-  if (!Number.isFinite(smooth) || smooth < 0 || smooth > 4)
-    throw new Error("smooth must be between 0 and 4");
+  if (!Number.isFinite(within) || within < 0.05 || within > 4)
+    throw new Error("--within must be between 0.05 and 4 canvas units");
 
   const measured = measureMaskComponents(mask);
   const candidates = measured.components
@@ -109,9 +119,16 @@ export function traceMask(
     selected[pixel] = measured.labels[pixel] === chosen.label ? 1 : 0;
   const shape = fill ? fillHoles(selected) : selected;
   const { field, width } = maskField(shape);
-  const traced = contour(field, width, 0, smooth);
-  if (!traced) throw new Error("the selected mask component has no contour");
-  return { d: scalePath(traced, 100 / size), component: chosen, components: candidates };
+  const fitted = contourLoops(field, width, 0).map((loop) =>
+    fitCurves(loop.map(canvasPoint), within),
+  );
+  if (!fitted.length) throw new Error("the selected mask component has no contour");
+  return {
+    d: fitted.map((loop) => loop.d).join(""),
+    curves: fitted.reduce((total, loop) => total + loop.curves, 0),
+    component: chosen,
+    components: candidates,
+  };
 }
 
 export function traceInk(
@@ -122,7 +139,7 @@ export function traceInk(
     component?: number;
     includeEdges?: boolean;
     fill?: boolean;
-    smooth?: number;
+    within?: number;
   } = {},
 ): InkTrace {
   const tolerance = options.tolerance ?? 64;

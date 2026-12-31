@@ -1061,10 +1061,9 @@ async function traceShapeDrawing(args: string[]) {
   const originalPixels = await pixels(reference, background);
   const tolerance = Number(option(args, "--tolerance") ?? 64);
   const component = Number(option(args, "--component") ?? 1) - 1;
-  const smooth = Number(option(args, "--smooth") ?? 0.55);
   const traceOptions = {
     component,
-    smooth,
+    within: Number(option(args, "--within") ?? 0.3),
     includeEdges: args.includes("--include-edges"),
     fill: args.includes("--fill-holes"),
   };
@@ -1102,7 +1101,7 @@ async function traceShapeDrawing(args: string[]) {
   const afterPixels = await renderPixels(drawingSvg(id, updated), background);
   const afterError = rgbError(originalPixels, afterPixels);
   console.log(
-    `traced ${targetId} · RGB error ${beforeError.toFixed(2)} -> ${afterError.toFixed(2)} · component ${component + 1} of ${traced.components.length}`,
+    `traced ${targetId} · ${traced.curves} curves · RGB error ${beforeError.toFixed(2)} -> ${afterError.toFixed(2)} · component ${component + 1} of ${traced.components.length}`,
   );
 }
 
@@ -1172,7 +1171,7 @@ function usage() {
   bun src/editor.ts transform <file> <node> <x> <y> <scale|sx,sy> <angle> [pivot-x pivot-y]
   bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--rounds n]
   bun src/editor.ts fit-path <id> <file> <node> [--indexes n,n] [--step n] [--rounds n]
-  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--smooth n]
+  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units]
   bun src/editor.ts reorder <file> <node> <index>
   bun src/editor.ts remove <file> <node>
   bun src/editor.ts undo <file>

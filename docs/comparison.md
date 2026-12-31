@@ -121,14 +121,15 @@ parts: the raster shows a hole because those parts cover it, not because the
 underlying contour is open.
 
 The traced path uses canvas coordinates, so reset a non-identity wrapper
-transform before tracing. `--smooth` controls contour simplification; raise it
-toward 0.8 or 1.2 for a cleaner organic contour and lower it when small corners
-matter. Pass `--ink` when the node's paint is a gradient or when the automatic
-solid color is not the reference ink. Comma-separated colors form a gradient
-color path, as in `--ink '#ffffff,#ffd2cc'`. For a bright multicolored mark on
-a dark ground, `--min-channel 80` traces every pixel whose strongest channel
-reaches that threshold, independent of hue; choose the threshold so the
-background stays below it. Inspect the proof afterward; tracing copies
+transform before tracing. The tracer finds the corners, then draws the fewest
+curves between them that stay `--within` 0.3 canvas units of the reference edge.
+It prints the number of curves. Raise the limit for fewer curves and lower it
+when small details matter. Pass `--ink` when the node's paint is a gradient or
+when the automatic solid color is not the reference ink. Comma-separated colors
+form a gradient color path, as in `--ink '#ffffff,#ffd2cc'`. For a bright
+multicolored mark on a dark ground, `--min-channel 80` traces every pixel whose
+strongest channel reaches that threshold, independent of hue; choose the
+threshold so the background stays below it. Inspect the proof afterward; tracing copies
 reference raster artifacts as faithfully as it copies the intended contour.
 
 `publish` writes the scene to the compressed library and refreshes its gallery

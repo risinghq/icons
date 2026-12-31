@@ -56,7 +56,7 @@ function curve(loop: Point[], tolerance: number) {
 
 // Edges of the sample grid have stable integer keys. Adjacent cells share
 // the crossing even when its interpolated position is nearly a corner.
-export function contour(field: Float32Array, width: number, threshold: number, tolerance = 0.55) {
+export function contourLoops(field: Float32Array, width: number, threshold: number) {
   const links = new Map<number, number>();
   const positions = new Map<number, Point>();
   function crossing(i: number, step: number) {
@@ -87,7 +87,7 @@ export function contour(field: Float32Array, width: number, threshold: number, t
     links.set(edges[Number(!a)], edges[Number(a)]);
   }
 
-  let result = "";
+  const loops: Point[][] = [];
   for (const start of links.keys()) {
     let key = start;
     const loop: Point[] = [];
@@ -98,7 +98,13 @@ export function contour(field: Float32Array, width: number, threshold: number, t
       links.delete(key);
       key = next;
     } while (key !== start);
-    if (loop.length >= 5) result += curve([...loop, loop[0]], tolerance);
+    if (loop.length >= 5) loops.push(loop);
   }
-  return result;
+  return loops;
+}
+
+export function contour(field: Float32Array, width: number, threshold: number, tolerance = 0.55) {
+  return contourLoops(field, width, threshold)
+    .map((loop) => curve([...loop, loop[0]], tolerance))
+    .join("");
 }
