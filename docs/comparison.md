@@ -107,6 +107,20 @@ each one. `fit-path` moves and widens those points, so place them roughly and
 let it refine them. Start the taper inside the part it grows from to hide the
 join. The chameleon `app11-2p-1` is a body, an eye and a tapered tail.
 
+Fit the parts of a drawing one at a time. Name them first, then score each
+against its own part of the reference:
+
+```sh
+bun run edit rename out/editor/app4p-6.json n3 body
+bun run edit fit-path app11-2p-1 out/editor/app11-2p-1.json head --hole 0 --region 10,22,25,24
+```
+
+A name replaces the node ID and stays in the published master. `--hole` fits
+one hole of a cutout, counted from zero, and leaves the shape around it alone.
+`--region` takes `x,y,width,height` in canvas units and also works with `fit`.
+Leave room around the part, because errors outside the region do not count.
+`fit-path` gives a circle one radius, so it stays a circle.
+
 When the path structure itself cannot express the reference contour, replace it
 from the reference ink mask:
 

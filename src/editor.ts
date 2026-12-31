@@ -18,6 +18,7 @@ import {
   size,
   type InkComponent,
   type InkStats,
+  type Region,
 } from "./compare";
 import { traceInk, traceMask } from "./ink-trace";
 import { outlinePicture } from "./outline";
@@ -823,6 +824,7 @@ async function fitDrawing(args: string[]) {
   const uniform = args.includes("--uniform");
   if (uniform) start.scaleY = start.scaleX;
   const pivot = start.pivot;
+  const region = regionOption(args);
   const initialTransform = fitTransform(start, uniform, pivot);
   const fittedId = transformNode(working, targetId, initialTransform);
 
@@ -838,7 +840,7 @@ async function fitDrawing(args: string[]) {
     if (move.kind !== "move") throw new Error(fittedId + " is not a transform");
     Object.assign(move.transform, fitTransform(values, uniform, pivot));
     const result = await renderPixels(drawingSvg(id, trial), background);
-    return rgbError(originalPixels, result);
+    return rgbError(originalPixels, result, region);
   }
 
   const fit = await coordinateFit(start, uniform, frozenParameters(args), evaluate, rounds);
@@ -867,20 +869,41 @@ function replacePathNumbers(d: string, values: readonly number[]) {
   return replaced;
 }
 
-type FittedShape = Extract<Shape, { kind: "path" | "taper" }>;
+type FittedShape = Exclude<Shape, { kind: "rect" }>;
 
-function fittedNode(node: Drawing, id: string) {
-  if (node.kind !== "paint" || (node.shape.kind !== "path" && node.shape.kind !== "taper"))
-    throw new Error(id + " is not a paint node with a path or taper shape");
-  return node as { shape: FittedShape };
+function requireFittedShape(shape: Shape | undefined, owner: string): FittedShape {
+  if (!shape || shape.kind === "rect")
+    throw new Error(owner + " is not a path, taper or ellipse shape");
+  return shape;
 }
 
-function shapeNumbers(shape: FittedShape) {
-  return shape.kind === "path" ? pathNumbers(shape.d) : shape.points.flat();
+function readFittedShape(node: Drawing, id: string, hole: number | undefined) {
+  if (hole === undefined)
+    return requireFittedShape(node.kind === "paint" ? node.shape : undefined, id);
+  if (node.kind !== "cutout") throw new Error(id + " is not a cutout, so it has no holes");
+  return requireFittedShape(node.holes[hole], `hole ${hole} of ${id}`);
+}
+
+function writeFittedShape(node: Drawing, hole: number | undefined, shape: FittedShape) {
+  if (node.kind === "paint") Object.assign(node, { shape });
+  if (node.kind === "cutout")
+    Object.assign(node, { holes: node.holes.map((old, index) => (index === hole ? shape : old)) });
+}
+
+// A circle has one radius here, so fitting cannot turn it into an ellipse.
+function shapeNumbers(shape: FittedShape): number[] {
+  if (shape.kind === "path") return pathNumbers(shape.d);
+  if (shape.kind === "taper") return shape.points.flat();
+  const { cx, cy, rx, ry } = shape;
+  return rx === ry ? [cx, cy, rx] : [cx, cy, rx, ry];
 }
 
 function withShapeNumbers(shape: FittedShape, values: readonly number[]): FittedShape {
   if (shape.kind === "path") return { ...shape, d: replacePathNumbers(shape.d, values) };
+  if (shape.kind === "ellipse") {
+    const [cx, cy, rx, ry = rx] = values;
+    return { ...shape, cx, cy, rx, ry };
+  }
   const points = shape.points.map((_, index): TaperPoint => [
     values[index * 3],
     values[index * 3 + 1],
@@ -889,8 +912,29 @@ function withShapeNumbers(shape: FittedShape, values: readonly number[]): Fitted
   return { ...shape, points };
 }
 
-function hasNegativeWidth(shape: FittedShape) {
+function hasNegativeSize(shape: FittedShape) {
+  if (shape.kind === "ellipse") return shape.rx < 0 || shape.ry < 0;
   return shape.kind === "taper" && shape.points.some(([, , width]) => width < 0);
+}
+
+function holeOption(args: string[]) {
+  const raw = option(args, "--hole");
+  if (raw === undefined) return undefined;
+  const hole = Number(raw);
+  if (!Number.isInteger(hole) || hole < 0) throw new Error("--hole must be a hole index from 0");
+  return hole;
+}
+
+function regionOption(args: string[]): Region | undefined {
+  const raw = option(args, "--region");
+  if (raw === undefined) return undefined;
+
+  const values = raw.split(",").map(Number);
+  const [x, y, width, height] = values;
+  const inside = x >= 0 && y >= 0 && x + width <= 100 && y + height <= 100;
+  if (values.length !== 4 || !values.every(Number.isFinite) || !inside || width < 1 || height < 1)
+    throw new Error("--region needs x,y,width,height inside the 100-unit canvas");
+  return { x, y, width, height };
 }
 
 function selectedPathNumbers(args: string[], count: number) {
@@ -911,7 +955,9 @@ async function fitPathDrawing(args: string[]) {
     throw new Error("fit-path needs a reference drawing id, file and node id");
   const original = await readScene(file);
   const working = clone(original);
-  const { shape } = fittedNode(find(working.drawing, targetId), targetId);
+  const hole = holeOption(args);
+  const region = regionOption(args);
+  const shape = readFittedShape(find(working.drawing, targetId), targetId, hole);
   const numbers = shapeNumbers(shape);
   if (!numbers.length) throw new Error(targetId + " has no numeric path coordinates");
   if (!option(args, "--indexes") && shape.kind === "path" && /[Aa]/.test(shape.d))
@@ -930,15 +976,16 @@ async function fitPathDrawing(args: string[]) {
 
   async function evaluate(vector: readonly number[]) {
     const trial = clone(working);
-    const node = fittedNode(find(trial.drawing, targetId), targetId);
     const fitted = [...numbers];
     selected.forEach((index, position) => {
       fitted[index] = vector[position];
     });
-    node.shape = withShapeNumbers(node.shape, fitted);
-    if (hasNegativeWidth(node.shape)) return Infinity;
+    const trialShape = withShapeNumbers(shape, fitted);
+    if (hasNegativeSize(trialShape)) return Infinity;
+
+    writeFittedShape(find(trial.drawing, targetId), hole, trialShape);
     const result = await renderPixels(drawingSvg(id, trial), background);
-    return rgbError(originalPixels, result);
+    return rgbError(originalPixels, result, region);
   }
 
   const fit = await coordinateSearch(
@@ -956,8 +1003,7 @@ async function fitPathDrawing(args: string[]) {
   });
 
   await mutate(file, (data) => {
-    const node = fittedNode(find(data.drawing, targetId), targetId);
-    node.shape = withShapeNumbers(node.shape, fitted);
+    writeFittedShape(find(data.drawing, targetId), hole, withShapeNumbers(shape, fitted));
   });
   console.log(
     `fitted path ${targetId} · RGB error ${fit.initialScore.toFixed(2)} -> ${finalScore.toFixed(2)}`,
@@ -1138,6 +1184,16 @@ async function reorderDrawing(args: string[]) {
   console.log("moved " + id + " to index " + index);
 }
 
+async function renameDrawing(args: string[]) {
+  const [file, id, name] = args;
+  if (!id || !/^[a-z][a-z0-9-]*$/.test(name ?? ""))
+    throw new Error("rename needs a file, node id and a lowercase name such as left-eye");
+  await mutate(file, (data) => {
+    Object.assign(find(data.drawing, id), { id: name });
+  });
+  console.log("renamed " + id + " to " + name);
+}
+
 async function removeDrawing(args: string[]) {
   const [file, id] = args;
   if (!id) throw new Error("remove needs a file and node id");
@@ -1190,10 +1246,11 @@ function usage() {
   bun src/editor.ts palette <file> <index> <#rrggbb|#rrggbbaa>
   bun src/editor.ts add <file> <group> <node-json|@file> [index]
   bun src/editor.ts transform <file> <node> <x> <y> <scale|sx,sy> <angle> [pivot-x pivot-y]
-  bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--rounds n]
-  bun src/editor.ts fit-path <id> <file> <node> [--indexes n,n] [--step n] [--rounds n]
+  bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--region x,y,width,height] [--rounds n]
+  bun src/editor.ts fit-path <id> <file> <node> [--hole index] [--indexes n,n] [--region x,y,width,height] [--step n] [--rounds n]
   bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units]
   bun src/editor.ts reorder <file> <node> <index>
+  bun src/editor.ts rename <file> <node> <name>
   bun src/editor.ts remove <file> <node>
   bun src/editor.ts undo <file>
   bun src/editor.ts publish <file> <id>
@@ -1217,6 +1274,7 @@ try {
   else if (command === "fit-path") await fitPathDrawing(args);
   else if (command === "trace-shape") await traceShapeDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);
+  else if (command === "rename") await renameDrawing(args);
   else if (command === "remove") await removeDrawing(args);
   else if (command === "undo") await undoDrawing(args);
   else if (command === "publish") await publishDrawing(args);

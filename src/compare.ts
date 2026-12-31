@@ -42,10 +42,24 @@ async function rasters(reference: Buffer, drawing: string, background: string) {
   return { original, result };
 }
 
-export function rgbError(original: Buffer, result: Buffer) {
+// A rectangle in canvas units, from 0 to 100.
+export type Region = { x: number; y: number; width: number; height: number };
+
+const wholeCanvas: Region = { x: 0, y: 0, width: 100, height: 100 };
+
+export function rgbError(original: Buffer, result: Buffer, region = wholeCanvas) {
+  const pixel = (units: number) => Math.round((units * size) / 100);
+  const left = pixel(region.x) * 3;
+  const right = pixel(region.x + region.width) * 3;
+  const top = pixel(region.y);
+  const bottom = pixel(region.y + region.height);
+
   let total = 0;
-  for (let i = 0; i < original.length; i++) total += Math.abs(original[i] - result[i]);
-  return total / original.length;
+  for (let y = top; y < bottom; y++) {
+    const row = y * size * 3;
+    for (let i = row + left; i < row + right; i++) total += Math.abs(original[i] - result[i]);
+  }
+  return total / ((right - left) * (bottom - top));
 }
 
 export async function compare(reference: Buffer, drawing: string, background: string) {

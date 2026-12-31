@@ -292,6 +292,69 @@ test("fit-path moves and widens the points of a taper", async () => {
   }
 });
 
+test("named parts fit alone, so a round eye stays round", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-fit-parts-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const body = { kind: "path", d: "M20 20L70 20L70 70L20 70Z" };
+    const drawing = {
+      kind: "cutout",
+      holes: [{ kind: "ellipse", cx: 40, cy: 40, rx: 6, ry: 6 }],
+      child: { kind: "paint", shape: body, paint: "0" },
+    };
+    const master = { model: "scene", tile: false, palette: ["#22ccff"], drawing };
+    writeFileSync(join(library, "92.json.gz"), gzipSync(JSON.stringify({ "92-1": master })));
+
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#dd0000"/><path d="M12 20H88V74H12Z" fill="#22ccff"/><circle cx="43" cy="42" r="9" fill="#dd0000"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "92.json.gz"),
+      gzipSync(JSON.stringify({ "92-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    const readDrawing = () => JSON.parse(readFileSync(file, "utf8")).drawing;
+    expect(run(cwd, env, "open", "92-1", file).exitCode).toBe(0);
+    expect(run(cwd, env, "rename", file, "n1", "head").exitCode).toBe(0);
+    expect(run(cwd, env, "rename", file, "n2", "body").exitCode).toBe(0);
+    expect(run(cwd, env, "rename", file, "body", "head").exitCode).toBe(1);
+
+    const fittedBody = run(cwd, env, "fit-path", "92-1", file, "body");
+    expect(fittedBody.exitCode, fittedBody.stderr.toString()).toBe(0);
+    expect(readDrawing().child.shape.d).not.toBe(body.d);
+    expect(readDrawing().holes).toEqual(drawing.holes);
+
+    const bodyPath = readDrawing().child.shape.d;
+    const eyeRegion = ["--hole", "0", "--region", "28,28,30,30"];
+    const fittedEye = run(cwd, env, "fit-path", "92-1", file, "head", ...eyeRegion);
+    expect(fittedEye.exitCode, fittedEye.stderr.toString()).toBe(0);
+    const [eye] = readDrawing().holes;
+    expect(eye.rx).toBe(eye.ry);
+    expect(eye.rx).toBeWithin(8.7, 9.3);
+    expect(eye.cx).toBeWithin(42.7, 43.3);
+    expect(eye.cy).toBeWithin(41.7, 42.3);
+    expect(readDrawing().child.shape.d).toBe(bodyPath);
+
+    const awayFromEye = ["--hole", "0", "--region", "80,80,20,20"];
+    expect(run(cwd, env, "fit-path", "92-1", file, "head", ...awayFromEye).exitCode).toBe(0);
+    expect(readDrawing().holes).toEqual([eye]);
+
+    const outside = run(cwd, env, "fit-path", "92-1", file, "body", "--region", "90,0,20,20");
+    expect(outside.stderr.toString()).toContain("--region needs x,y,width,height");
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("fit-path edits path coordinates toward the reference pixels", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "icon-editor-fit-path-"));
   try {
