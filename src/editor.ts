@@ -1206,11 +1206,14 @@ async function traceShapeDrawing(args: string[]) {
   const originalPixels = await pixels(reference, background);
   const tolerance = Number(option(args, "--tolerance") ?? 64);
   const component = Number(option(args, "--component") ?? 1) - 1;
+  const ladderOption = option(args, "--ladder");
   const traceOptions = {
     component,
     within: Number(option(args, "--within") ?? 0.3),
     includeEdges: args.includes("--include-edges"),
     fill: args.includes("--fill-holes"),
+    arcs: args.includes("--arcs"),
+    ladder: ladderOption === "auto" ? ("auto" as const) : ladderOption?.split(",").map(Number),
   };
   const traced = minimumChannel
     ? traceMask(channelMask(originalPixels, Number(minimumChannel)), traceOptions)
@@ -1373,7 +1376,7 @@ function usage() {
   bun src/editor.ts fit-path <id> <file> <node> [--hole index] [--indexes n,n] [--region x,y,width,height] [--step n] [--rounds n]
   bun src/editor.ts fit-outline <id> <file> [--tries n]
   bun src/editor.ts fit-paint <id> <file>
-  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units]
+  bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units] [--arcs] [--ladder r1,r2,...]
   bun src/editor.ts trace-flat <id> <file> [--within units]
   bun src/editor.ts reorder <file> <node> <index>
   bun src/editor.ts rename <file> <node> <name>

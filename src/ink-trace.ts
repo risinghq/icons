@@ -1,5 +1,6 @@
 import { measureInkComponents, measureMaskComponents, size, type InkComponent } from "./compare";
 import { contourLoops } from "./contour";
+import { fitArcs } from "./fit-arcs";
 import type { Point } from "./drawing";
 import { fitCurves } from "./fit-curves";
 
@@ -87,11 +88,15 @@ export function traceMask(
     includeEdges = false,
     fill = false,
     within = 0.3,
+    arcs = false,
+    ladder,
   }: {
     component?: number;
     includeEdges?: boolean;
     fill?: boolean;
     within?: number;
+    arcs?: boolean;
+    ladder?: readonly number[] | "auto";
   } = {},
 ): InkTrace {
   if (mask.length !== size * size) throw new Error("mask tracing needs a 192 x 192 mask");
@@ -120,7 +125,9 @@ export function traceMask(
   const shape = fill ? fillHoles(selected) : selected;
   const { field, width } = maskField(shape);
   const fitted = contourLoops(field, width, 0).map((loop) =>
-    fitCurves(loop.map(canvasPoint), within),
+    arcs
+      ? fitArcs(loop.map(canvasPoint), within, ladder)
+      : fitCurves(loop.map(canvasPoint), within),
   );
   if (!fitted.length) throw new Error("the selected mask component has no contour");
   return {
@@ -140,6 +147,8 @@ export function traceInk(
     includeEdges?: boolean;
     fill?: boolean;
     within?: number;
+    arcs?: boolean;
+    ladder?: readonly number[] | "auto";
   } = {},
 ): InkTrace {
   const tolerance = options.tolerance ?? 64;
