@@ -2,7 +2,6 @@ import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import {
   analyzeInk,
-  centralInkMask,
   centralInkMeasurement,
   compareMasks,
   distanceToInkSquared,
@@ -18,6 +17,7 @@ import { artwork, sceneLayers, type Layers } from "./layers";
 import { sheets } from "./library";
 import { proofReference } from "./proof-image";
 import { proofSheets } from "./proof-store";
+import type { Scene } from "./scene";
 import { renderIcon } from "./svg";
 
 // Four proof pixels is about two canvas units: enough for raster drift,
@@ -43,16 +43,21 @@ type AuditRow = {
   renderParts: number;
 };
 
-function opaqueInk(palette: readonly string[], index: string) {
+function visibleInk(palette: readonly string[], index: string) {
   const ink = palette[Number(index)];
-  return /^#[0-9a-f]{6}$/i.test(ink) ? ink.toLowerCase() : undefined;
+  const match = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(ink);
+  if (!match) return undefined;
+  if (match[2] && parseInt(match[2], 16) < 0x80) return undefined;
+  return "#" + match[1].toLowerCase();
 }
 
 function paintMaterial(paint: Drawing & { kind: "paint" }, palette: readonly string[]) {
-  if (typeof paint.paint === "string") return opaqueInk(palette, paint.paint);
+  if (typeof paint.paint === "string") return visibleInk(palette, paint.paint);
   const stops = [...paint.paint.stops].sort((a, b) => a[0] - b[0]);
-  const colors = stops.map(([, index]) => opaqueInk(palette, index));
-  if (colors.some((ink) => ink === undefined)) return undefined;
+  const colors = stops
+    .map(([, index]) => visibleInk(palette, index))
+    .filter((ink) => ink !== undefined);
+  if (!colors.length) return undefined;
   return [...new Set(colors)].join(",");
 }
 
@@ -66,6 +71,82 @@ function paintMaterials(node: Drawing, palette: readonly string[], inks = new Se
     for (const child of node.children) paintMaterials(child, palette, inks);
   else if (node.kind !== "paint") paintMaterials(node.child, palette, inks);
   return inks;
+}
+
+function translucentPaint(paint: Drawing & { kind: "paint" }, palette: readonly string[]) {
+  const indexes =
+    typeof paint.paint === "string" ? [paint.paint] : paint.paint.stops.map(([, index]) => index);
+  return indexes.some((index) => {
+    const match = /^#[0-9a-f]{6}([0-9a-f]{2})$/i.exec(palette[Number(index)]);
+    return match && parseInt(match[1], 16) < 0xff;
+  });
+}
+
+function translucentMaterials(node: Drawing, palette: readonly string[], inks = new Set<string>()) {
+  if (node.kind === "paint") {
+    const ink = paintMaterial(node, palette);
+    if (ink && translucentPaint(node, palette)) inks.add(ink);
+  }
+
+  if (node.kind === "group")
+    for (const child of node.children) translucentMaterials(child, palette, inks);
+  else if (node.kind !== "paint") translucentMaterials(node.child, palette, inks);
+  return inks;
+}
+
+function backdropMaterials(node: Drawing, palette: readonly string[]) {
+  const backdrop = new Set<string>();
+  const foreground = new Set<string>();
+
+  const visit = (part: Drawing) => {
+    if (part.kind === "paint") {
+      const ink = paintMaterial(part, palette);
+      if (ink) {
+        const broadRectangle =
+          part.shape.kind === "rect" && part.shape.width * part.shape.height >= 5000;
+        (broadRectangle ? backdrop : foreground).add(ink);
+      }
+      return;
+    }
+    if (part.kind === "group") for (const child of part.children) visit(child);
+    else visit(part.child);
+  };
+  visit(node);
+  for (const ink of foreground) backdrop.delete(ink);
+  return backdrop;
+}
+
+function replaceMaterial(scene: Scene, ink: string) {
+  const replacement = "#ff00ff";
+  const replaced = structuredClone(scene);
+  const index = String(replaced.palette.length);
+  replaced.palette.push(replacement);
+  let count = 0;
+
+  const visit = (node: Drawing) => {
+    if (node.kind === "paint" && paintMaterial(node, scene.palette) === ink) {
+      (node as { paint: string }).paint = index;
+      count++;
+      return;
+    }
+    if (node.kind === "group") for (const child of node.children) visit(child);
+    else if (node.kind !== "paint") visit(node.child);
+  };
+  visit(replaced.drawing);
+  return { scene: replaced, count };
+}
+
+function visibleDifferenceMask(before: Buffer, after: Buffer) {
+  const mask = new Uint8Array(size * size);
+  for (let pixel = 0; pixel < mask.length; pixel++) {
+    const at = pixel * 3;
+    const difference =
+      Math.abs(before[at] - after[at]) +
+      Math.abs(before[at + 1] - after[at + 1]) +
+      Math.abs(before[at + 2] - after[at + 2]);
+    mask[pixel] = difference >= 24 ? 1 : 0;
+  }
+  return mask;
 }
 
 function maskMeasurement(mask: Uint8Array) {
@@ -92,8 +173,8 @@ function localizedInkMasks(
   referenceMeasured: ReturnType<typeof measureMaskComponents>,
   renderMeasured: ReturnType<typeof measureMaskComponents>,
 ) {
-  const beforeMask = centralInkMask(referenceMeasured);
-  const afterMask = centralInkMask(renderMeasured);
+  const beforeMask = maskCoverage(referenceMeasured.mask) ? referenceMeasured.mask : undefined;
+  const afterMask = maskCoverage(renderMeasured.mask) ? renderMeasured.mask : undefined;
   if (!beforeMask && !afterMask) return undefined;
   const empty = new Uint8Array(size * size);
   const render = afterMask ?? empty;
@@ -178,11 +259,20 @@ async function auditEntry({ id, master, proof }: Entry) {
   }));
   const materialSpecs = materials.map(({ ink, tolerance }) => ({ ink, tolerance }));
   const referenceMasks = assignedInkMasks(original, materialSpecs);
-  const renderMasks = assignedInkMasks(rendered, materialSpecs);
+  const translucent = translucentMaterials(scene.drawing, scene.palette);
+  const backdrop = backdropMaterials(scene.drawing, scene.palette);
 
   for (const { ink, tolerance } of materials) {
+    if (translucent.has(ink) || backdrop.has(ink)) continue;
+    const replacement = replaceMaterial(scene, ink);
+    if (!replacement.count) continue;
+    const altered = await renderPixels(
+      renderIcon(id, () => artwork(replacement.scene), 1024),
+      background,
+    );
+    const renderMask = visibleDifferenceMask(rendered, altered);
     const referenceMeasured = measureMaskComponents(referenceMasks.get(ink)!);
-    const renderMeasured = measureMaskComponents(renderMasks.get(ink)!);
+    const renderMeasured = measureMaskComponents(renderMask);
     const masks = localizedInkMasks(referenceMeasured, renderMeasured);
     if (!masks) continue;
     const before = maskMeasurement(masks.reference);
@@ -191,7 +281,7 @@ async function auditEntry({ id, master, proof }: Entry) {
     const beforeCentral = centralInkMeasurement(referenceMeasured);
     const afterCentral = centralInkMeasurement(renderMeasured);
     const beforeTotal = maskCoverage(referenceMasks.get(ink)!);
-    const afterTotal = maskCoverage(renderMasks.get(ink)!);
+    const afterTotal = maskCoverage(renderMask);
     const referenceSupport = before.coverage * size * size;
     const renderSupport = after.coverage * size * size;
     if (referenceSupport < 24 || renderSupport < 24) continue;

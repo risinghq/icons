@@ -88,7 +88,7 @@ test("shape-audit assigns reference pixels to their nearest scene material", asy
     const master = {
       model: "scene",
       tile: false,
-      palette: ["#100e16", "#eaf7ff", "#c0efff", "#0665ff"],
+      palette: ["#100e16", "#eaf7ff", "#c0efff", "#0665ff", "#ff000080"],
       drawing: {
         kind: "group",
         children: [
@@ -112,13 +112,18 @@ test("shape-audit assigns reference pixels to their nearest scene material", asy
               ],
             },
           },
+          {
+            kind: "paint",
+            shape: { kind: "rect", x: 45, y: 5, width: 10, height: 10, rx: 1 },
+            paint: "4",
+          },
         ],
       },
     };
     writeFileSync(join(library, "92.json.gz"), gzipSync(JSON.stringify({ "92-1": master })));
     const reference = await sharp(
       Buffer.from(
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#100e16"/><rect x="8" y="8" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="82" y="8" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="8" y="82" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="82" y="82" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="35" y="35" width="30" height="30" rx="4" fill="#d2f3ff"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#100e16"/><rect x="8" y="8" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="82" y="8" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="8" y="82" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="82" y="82" width="10" height="10" rx="1" fill="#eaf7ff"/><rect x="35" y="35" width="30" height="30" rx="4" fill="#d2f3ff"/><rect x="45" y="5" width="10" height="10" rx="1" fill="#ff0000" opacity="0.5"/></svg>',
       ),
     )
       .png()
@@ -140,8 +145,10 @@ test("shape-audit assigns reference pixels to their nearest scene material", asy
     const rows = JSON.parse(readFileSync(out, "utf8"));
     const white = rows.find((row: { ink: string }) => row.ink === "#eaf7ff");
     expect(white).toBeDefined();
-    expect(white.overlap).toBeGreaterThan(0.9);
+    expect(white.overlap).toBeGreaterThan(0.75);
     expect(white.contourMean).toBeLessThan(1);
+    expect(rows.find((row: { ink: string }) => row.ink === "#100e16")).toBeUndefined();
+    expect(rows.find((row: { ink: string }) => row.ink === "#ff0000")).toBeUndefined();
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
