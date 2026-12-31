@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { drawingOutline, pixels, size } from "./compare";
 import type { Point } from "./drawing";
 import { fitCurves } from "./fit-curves";
+import { traceFlat } from "./flat-trace";
 import { traceInk } from "./ink-trace";
 import { referencePanel } from "./proof-image";
 
@@ -63,6 +64,17 @@ test("a circle needs few curves and a square keeps its four straight sides", () 
     0.3,
   );
   expect(square.d).toBe("M20 20L80 20L80 80L20 80L20 20Z");
+});
+
+test("a square with small round corners keeps its sides straight", async () => {
+  const { reference, background } = await referencePanel("7-4");
+  const { drawing } = traceFlat(await pixels(reference, background), 0.2);
+  const square = drawing.kind === "group" ? drawing.children[0] : drawing;
+  if (square.kind !== "paint" || square.shape.kind !== "path") throw new Error("No square");
+
+  const points = drawnPoints(square.shape.d);
+  const top = points.filter(([x, y]) => y < 45 && x > 38 && x < 64).map(([, y]) => y);
+  expect(Math.max(...top) - Math.min(...top)).toBeLessThan(0.1);
 });
 
 test("a round stroke end stays round", () => {

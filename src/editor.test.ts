@@ -290,16 +290,18 @@ test("publish tightens an outline limit and refuses a worse shape", async () => 
 
     expect(publishAt(33).exitCode).toBe(0);
     const loose = limit();
-    expect(loose).toBeGreaterThan(0.5);
+    expect(loose.gap).toBeGreaterThan(0.5);
+    expect(loose.far).toBeGreaterThan(1);
     expect(publishAt(30).exitCode).toBe(0);
     const tight = limit();
-    expect(tight).toBeLessThan(loose);
+    expect(tight.gap).toBeLessThan(loose.gap);
+    expect(tight.far).toBeLessThan(loose.far);
 
     const published = readFileSync(join(library, "90.json.gz"));
     const refused = publishAt(36);
     expect(refused.exitCode).toBe(1);
     expect(refused.stderr.toString()).toContain("over its limit");
-    expect(limit()).toBe(tight);
+    expect(limit()).toEqual(tight);
     expect(readFileSync(join(library, "90.json.gz")).equals(published)).toBe(true);
   } finally {
     rmSync(cwd, { recursive: true, force: true });

@@ -60,7 +60,9 @@ function drawOutline(preview: HTMLImageElement, recreation: HTMLImageElement, ti
   const picture = new ImageData(outlinePicture(match), size, size);
   outline.querySelector("canvas")!.getContext("2d")!.putImageData(picture, 0, 0);
   outline.querySelector("output")!.textContent =
-    match.gap === null ? "Too few edges to measure" : `${match.gap.toFixed(1)} units apart`;
+    match.far === null
+      ? "Too few edges to measure"
+      : `95% of the outline is within ${match.far.toFixed(1)} units`;
 }
 
 async function inspect(id: string, preview: HTMLImageElement) {

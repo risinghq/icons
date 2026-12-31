@@ -3,13 +3,14 @@ import { dirname } from "node:path";
 import { drawingOutline } from "./compare";
 import { artwork, type Layers } from "./layers";
 import { sheets } from "./library";
+import type { OutlineMatch } from "./outline";
 import { loadLimits, saveLimits, tightenLimit } from "./outline-limits";
 import { proofReference } from "./proof-image";
 import { proofSheets } from "./proof-store";
 import { renderIcon } from "./svg";
 
 type Entry = { id: string; master: Layers; proof: string };
-type AuditRow = { id: string; gap: number | null; missing: number; extra: number };
+type AuditRow = { id: string } & Pick<OutlineMatch, "gap" | "far" | "missing" | "extra">;
 
 function option(args: string[], name: string) {
   const index = args.indexOf(name);
@@ -42,8 +43,9 @@ async function libraryEntries(selected: string[] | undefined) {
 async function auditEntry({ id, master, proof }: Entry): Promise<AuditRow> {
   const { reference, background } = await proofReference(proof);
   const svg = renderIcon(id, () => artwork(master), 1024);
-  const { gap, missing, extra } = await drawingOutline(reference, svg, background, master.tile);
-  return { id, gap, missing, extra };
+  const match = await drawingOutline(reference, svg, background, master.tile);
+  const { gap, far, missing, extra } = match;
+  return { id, gap, far, missing, extra };
 }
 
 export async function auditLibrary(selected?: string[]) {
@@ -54,12 +56,13 @@ export async function auditLibrary(selected?: string[]) {
 
 async function tightenLimits(rows: AuditRow[]) {
   const limits = await loadLimits();
-  for (const { id, gap } of rows) limits[id] = tightenLimit(gap, limits[id]);
+  for (const row of rows) limits[row.id] = tightenLimit(row, limits[row.id]);
   await saveLimits(limits);
 }
 
-function rowText({ id, gap, missing, extra }: AuditRow) {
-  return `${gap!.toFixed(2)} ${id} · missing ${missing.toFixed(2)} · extra ${extra.toFixed(2)}`;
+function rowText({ id, gap, far, missing, extra }: AuditRow) {
+  const means = `missing ${missing.toFixed(2)} · extra ${extra.toFixed(2)}`;
+  return `${far!.toFixed(2)} ${id} · gap ${gap!.toFixed(2)} · ${means}`;
 }
 
 async function main() {
@@ -72,13 +75,15 @@ async function main() {
 
   const measured = rows
     .filter((row) => row.gap !== null)
-    .sort((a, b) => b.gap! - a.gap! || a.id.localeCompare(b.id));
+    .sort((a, b) => b.far! - a.far! || b.gap! - a.gap! || a.id.localeCompare(b.id));
   const unmeasured = rows.filter((row) => row.gap === null);
 
   mkdirSync(dirname(out), { recursive: true });
   await Bun.write(out, JSON.stringify([...measured, ...unmeasured], null, 2) + "\n");
 
-  console.log(`shape audit: outline gap in canvas units, ${measured.length} drawings, worst first`);
+  console.log(
+    `shape audit: distance that holds 95% of each outline, in canvas units, ${measured.length} drawings, worst first`,
+  );
   for (const row of measured.slice(0, limit)) console.log(rowText(row));
   if (unmeasured.length)
     console.log("too few clear edges to measure: " + unmeasured.map((row) => row.id).join(", "));

@@ -7,7 +7,7 @@ test("every drawing stays within its outline limit", async () => {
   const rows = await auditLibrary();
   expect(Object.keys(limits).sort()).toEqual(rows.map((row) => row.id).sort());
 
-  const over = rows.filter((row) => isOverLimit(row.gap, limits[row.id]));
+  const over = rows.filter((row) => isOverLimit(row, limits[row.id]));
   expect(over).toEqual([]);
 }, 60000);
 
@@ -19,6 +19,8 @@ test("outline limits never rise above the last commit", async () => {
 
   const before: OutlineLimits = JSON.parse(committed.stdout.toString());
   const now = await loadLimits();
-  const raised = Object.keys(before).filter((id) => isOverLimit(now[id] ?? null, before[id]));
+  const raised = Object.keys(before).filter((id) =>
+    isOverLimit(now[id] ?? { gap: null, far: null }, before[id]),
+  );
   expect(raised).toEqual([]);
 });

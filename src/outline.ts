@@ -15,6 +15,7 @@ const margin = 6;
 const deepestBackdrop = 24;
 const fewestEdgePixels = 60;
 const farthestUnits = 20;
+const farShare = 0.95;
 const unitsPerPixel = 100 / size;
 
 export type Picture = {
@@ -28,6 +29,9 @@ export type OutlineMatch = {
   gap: number | null;
   missing: number;
   extra: number;
+  // The distance 95% of the clear edges stay within. One misplaced part raises
+  // it, where a mean over the whole outline hides that part.
+  far: number | null;
   reference: Uint8Array;
   render: Uint8Array;
 };
@@ -45,7 +49,7 @@ function gradient(rgb: ArrayLike<number>): Gradient {
         const at = pixel * 3 + channel;
         const dx = rgb[at + 3] - rgb[at - 3];
         const dy = rgb[at + size * 3] - rgb[at - size * 3];
-        const strength = Math.hypot(dx, dy);
+        const strength = Math.sqrt(dx * dx + dy * dy);
         if (strength <= step[pixel]) continue;
         step[pixel] = strength;
         across[pixel] = Math.round(dx / strength) + Math.round(dy / strength) * size;
@@ -111,16 +115,20 @@ function comparedArea(referenceRgb: ArrayLike<number>, tile: Uint8Array | undefi
   return Uint8Array.from(distanceField(outside), (distance) => Number(distance >= margin));
 }
 
-function meanDistance(from: Uint8Array, to: Uint8Array) {
-  const distance = distanceField(to);
-  let count = 0;
-  let total = 0;
-  for (let pixel = 0; pixel < from.length; pixel++) {
-    if (!from[pixel]) continue;
-    count++;
-    total += Math.min(distance[pixel] * unitsPerPixel, farthestUnits);
-  }
-  return count ? total / count : 0;
+function edgeDistances(from: Uint8Array, to: Uint8Array) {
+  const field = distanceField(to);
+  const distances: number[] = [];
+  for (let pixel = 0; pixel < from.length; pixel++)
+    if (from[pixel]) distances.push(Math.min(field[pixel] * unitsPerPixel, farthestUnits));
+  return distances.sort((a, b) => a - b);
+}
+
+function mean(distances: number[]) {
+  return distances.reduce((total, distance) => total + distance, 0) / (distances.length || 1);
+}
+
+function farDistance(distances: number[]) {
+  return distances[Math.floor((distances.length - 1) * farShare)] ?? 0;
 }
 
 function hasEnoughEdges(mask: Uint8Array) {
@@ -135,10 +143,17 @@ export function outlineMatch(referenceRgb: ArrayLike<number>, drawing: Picture):
   const reference = edges(before, area, step);
   const render = edges(after, area, step);
 
-  const missing = meanDistance(reference, edges(after, area, faintStep));
-  const extra = meanDistance(render, edges(before, area, faintStep));
-  const gap = hasEnoughEdges(reference) ? Math.max(missing, extra) : null;
-  return { gap, missing, extra, reference, render };
+  const missingDistances = edgeDistances(reference, edges(after, area, faintStep));
+  const extraDistances = edgeDistances(render, edges(before, area, faintStep));
+  const missing = mean(missingDistances);
+  const extra = mean(extraDistances);
+
+  const measurable = hasEnoughEdges(reference);
+  const gap = measurable ? Math.max(missing, extra) : null;
+  const far = measurable
+    ? Math.max(farDistance(missingDistances), farDistance(extraDistances))
+    : null;
+  return { gap, far, missing, extra, reference, render };
 }
 
 // Red is missing from the drawing, blue is extra in it, and dark is shared.

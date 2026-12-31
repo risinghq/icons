@@ -9,12 +9,18 @@ const bluntReach = 0.9;
 const tangentArm = 1.6;
 const knotSpacing = 1;
 
+// A side is straight when it bows less than this. Few arcs are this flat over
+// the shortest side.
+const shortestSide = 8;
+const sideBow = 0.06;
+
 // A longer span can fit where a shorter one failed, but rarely after this many.
 const failuresBeforeStop = 10;
 const fitSamples = 20;
 
 type Span = { controls: [Point, Point] | null; error: number };
-type Knot = { index: number; arriving: Point; leaving: Point };
+type Knot = { index: number; arriving: Point; leaving: Point; breaks: boolean };
+type Side = { from: number; to: number; along: Point };
 
 const add = (a: Point, b: Point, scale = 1): Point => [a[0] + b[0] * scale, a[1] + b[1] * scale];
 const dot = (a: Point, b: Point) => a[0] * b[0] + a[1] * b[1];
@@ -98,8 +104,49 @@ function sharpenCorners(loop: Point[], sharpShare: number) {
   return { loop: sharpened, corners: sharpenedCorners };
 }
 
-function findKnots(loop: Point[], corners: Set<number>) {
-  const start = corners.size ? Math.min(...corners) : 0;
+function straightReach(loop: Point[], from: number, corners: Set<number>, bow: number) {
+  const twice = [...loop, ...loop];
+  let to = from + 1;
+  while (to < from + loop.length - 1 && !corners.has(to % loop.length)) {
+    if (lineError(twice.slice(from, to + 2)) > bow) break;
+    to++;
+  }
+  return to;
+}
+
+// The straight sides, longest first. A curve that covered a side and the round
+// corner beside it would bow the side. `to` may run past the end of the loop.
+function findSides(loop: Point[], corners: Set<number>, bow: number): Side[] {
+  const candidates = loop
+    .map((point, from): Side => {
+      const to = straightReach(loop, from, corners, bow);
+      return { from, to, along: direction(point, loop[to % loop.length]) };
+    })
+    .filter(({ from, to }) => distance(loop[from], loop[to % loop.length]) >= shortestSide)
+    .sort((a, b) => b.to - b.from - (a.to - a.from));
+
+  const sides: Side[] = [];
+  const taken = new Set<number>();
+  for (const side of candidates) {
+    const points = sidePoints(side, loop.length);
+    if (points.some((index) => taken.has(index))) continue;
+    points.forEach((index) => taken.add(index));
+    sides.push(side);
+  }
+  return sides;
+}
+
+function sidePoints({ from, to }: Side, count: number) {
+  return Array.from({ length: to - from + 1 }, (_, step) => (from + step) % count);
+}
+
+function findKnots(loop: Point[], corners: Set<number>, sides: Side[]) {
+  const sideFrom = new Map(sides.map((side) => [side.from, side.along]));
+  const sideTo = new Map(sides.map((side) => [side.to % loop.length, side.along]));
+  const inside = new Set(sides.flatMap((side) => sidePoints(side, loop.length).slice(1, -1)));
+
+  const starts = [...corners, ...sideFrom.keys()];
+  const start = starts.length ? Math.min(...starts) : 0;
   const knots: Knot[] = [];
   let last = loop[start];
 
@@ -108,15 +155,18 @@ function findKnots(loop: Point[], corners: Set<number>) {
     const point = loop[index];
     const corner = corners.has(index);
     const end = offset === 0 || offset === loop.length;
-    if (!corner && !end && distance(last, point) < knotSpacing) continue;
+    const side = sideTo.get(index) ?? sideFrom.get(index);
+    const breaks = corner || side !== undefined;
+    if (!breaks && !end && (inside.has(index) || distance(last, point) < knotSpacing)) continue;
 
     const before = armEnd(loop, index, -1, tangentArm, corners);
     const after = armEnd(loop, index, 1, tangentArm, corners);
-    const through = direction(before, after);
+    const through = side ?? direction(before, after);
     knots.push({
       index: start + offset,
-      arriving: corner ? direction(before, point) : through,
-      leaving: corner ? direction(point, after) : through,
+      arriving: corner ? (sideTo.get(index) ?? direction(before, point)) : through,
+      leaving: corner ? (sideFrom.get(index) ?? direction(point, after)) : through,
+      breaks,
     });
     last = point;
   }
@@ -246,8 +296,9 @@ function fitSpan(points: Point[], leaving: Point, arriving: Point, tolerance: nu
   return { controls: best.controls, error: curveError(curve, points, allTimes) };
 }
 
-// The fewest spans that reach the last knot. The error only breaks ties.
-function fewestSpans(loop: Point[], knots: Knot[], corners: Set<number>, tolerance: number) {
+// The cheapest spans that reach the last knot. A span that uses the whole
+// tolerance costs as much as two exact ones, so a loose fit must save a curve.
+function fewestSpans(loop: Point[], knots: Knot[], tolerance: number) {
   const cost = knots.map((_, index) => (index ? Infinity : 0));
   const arrivals: { from: number; span: Span }[] = [];
   const twice = [...loop, ...loop, loop[0]];
@@ -259,13 +310,13 @@ function fewestSpans(loop: Point[], knots: Knot[], corners: Set<number>, toleran
       const span = fitSpan(points, knots[from].leaving, knots[to].arriving, tolerance);
       failures = span.error <= tolerance ? 0 : failures + 1;
 
-      const total = cost[from] + 1 + 0.01 * (span.error / tolerance);
+      const total = cost[from] + 1 + span.error / tolerance;
       const usable = !failures || to === from + 1;
       if (usable && total < cost[to]) {
         cost[to] = total;
         arrivals[to] = { from, span };
       }
-      if (corners.has(knots[to].index % loop.length)) break;
+      if (knots[to].breaks) break;
     }
   }
 
@@ -281,8 +332,9 @@ export function fitCurves(edge: Point[], tolerance: number, magnification = 1) {
   const magnified = edge.map(([x, y]): Point => [x * magnification, y * magnification]);
   const sharpShare = magnification === 1 ? cornerSharpness : 0;
   const { loop, corners } = sharpenCorners(magnified, sharpShare);
-  const knots = findKnots(loop, corners);
-  const spans = fewestSpans(loop, knots, corners, tolerance * magnification);
+  const sides = findSides(loop, corners, sideBow * magnification);
+  const knots = findKnots(loop, corners, sides);
+  const spans = fewestSpans(loop, knots, tolerance * magnification);
   const pointText = (point: Point) =>
     point.map((value) => Math.round((value / magnification) * 100) / 100).join(" ");
 

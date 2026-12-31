@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
+import { outlineMatch } from "./outline";
+import { size } from "./raster";
 
 type Square = { x: number; ink: string };
 
@@ -32,6 +34,23 @@ async function proof(shapes: string) {
 function square({ x, ink }: Square) {
   return `<rect x="${x}" y="30" width="40" height="40" fill="${ink}"/>`;
 }
+
+test("one misplaced part raises the far distance while the mean gap stays low", async () => {
+  const white = new Uint8Array(size * size * 3).fill(255);
+  const withSquare = (rgb: Uint8Array, left: number, top: number, side: number) => {
+    const drawn = rgb.slice();
+    for (let y = top; y < top + side; y++)
+      drawn.fill(0, (y * size + left) * 3, (y * size + left + side) * 3);
+    return drawn;
+  };
+  const body = withSquare(white, 20, 20, 120);
+
+  const { gap, far } = outlineMatch(withSquare(body, 160, 160, 12), {
+    rgb: withSquare(body, 160, 146, 12),
+  });
+  expect(gap!).toBeLessThan(0.75);
+  expect(far!).toBeGreaterThan(2);
+});
 
 test("the shape audit ranks outline distance and ignores color and crop framing", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "shape-audit-"));

@@ -101,6 +101,25 @@ because their boolean flags must not be continuous fit parameters. Reduce
 pixels, not elegance, so reject a self-intersecting or overfit path with `undo`
 and fit fewer indexes.
 
+When every part exists but the lines sit slightly off, fit the whole drawing to
+the outline of its reference:
+
+```sh
+bun run edit fit-outline 17-4 out/editor/17-4.json
+```
+
+`fit-outline` moves and stretches each part, then moves each line, and keeps
+what brings the outline closer. Coordinates that start out equal move together,
+so straight edges stay straight, and a smooth joint may not turn into a kink.
+Identical shapes, such as a fill and its rim, also move together. Node names and
+colors stay as they are. It cannot add a missing part or turn a wrong shape into
+the right one, so redraw those first. It leaves paths with relative commands
+alone.
+
+Enlarge the result before publishing, because a lower distance can hide damage.
+Look hardest at a busy scene such as the photo tile `10-28`, where a small part
+can move onto a nearby edge that is not its own.
+
 Draw a limb, tail or brush mark that narrows as a `taper` shape. Its `points`
 are `[x, y, width]` values along the centerline, and the curve passes through
 each one. `fit-path` moves and widens those points, so place them roughly and
@@ -211,8 +230,10 @@ ignores color. It finds the clear edges in both pictures and measures how far
 each edge sits from the nearest edge in the other picture, in canvas units.
 `missing` is the mean distance from the reference edges to the drawing, and
 `extra` is the mean distance from the drawing's edges to the reference. `gap` is
-the larger of the two, and the worst gap comes first. The full table goes to
-`out/shape-audit.json`; use `--out` for a different path.
+the larger of the two. A mean hides one misplaced part in a long outline, so the
+audit also reports the distance that 95% of the edges stay within, saved as
+`far`. It ranks the drawings by that distance, worst first. The full table goes
+to `out/shape-audit.json`; use `--out` for a different path.
 
 A clear edge may match a fainter one, so a lower contrast does not count as a
 wrong shape. An edge that is faint in both pictures is not measured. The sheet
@@ -227,9 +248,9 @@ the drawing in the gallery or run `bun run edit compare`, which prints the same
 gap and writes an outline picture. Red edges are missing from the drawing, blue
 edges are extra and dark edges agree.
 
-`library/outline-limits.json` holds the largest gap each drawing may have, and
-the tests check every drawing against it. `publish` lowers the limit when a
-drawing improves and refuses one whose gap is over its limit. After a change
+`library/outline-limits.json` holds the largest `gap` and `far` each drawing may
+have, and the tests check every drawing against both. `publish` lowers a limit
+when a drawing improves and refuses one that is over either limit. After a change
 that does not go through `publish`, run `bun run shape-audit --tighten`. Limits
 never rise: a test compares them with the last commit. A `null` limit marks a
 drawing with too few clear edges to measure.
