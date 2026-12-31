@@ -1,7 +1,9 @@
 import sharp from "sharp";
 import { Resvg } from "@resvg/resvg-js";
+import { outlineMatch } from "./outline";
+import { distanceField, size } from "./raster";
 
-export const size = 192;
+export { size };
 const raw = { width: size, height: size, channels: 3 as const };
 
 export async function pixels(image: Buffer, background: string) {
@@ -17,6 +19,21 @@ export async function pixels(image: Buffer, background: string) {
 export async function renderPixels(drawing: string, background: string) {
   const rendered = new Resvg(drawing, { fitTo: { mode: "width", value: size } }).render().asPng();
   return pixels(rendered, background);
+}
+
+export async function drawingOutline(
+  reference: Buffer,
+  drawing: string,
+  background: string,
+  tile: boolean,
+) {
+  const original = await pixels(reference, background);
+  const rendered = new Resvg(drawing, { fitTo: { mode: "width", value: size } }).render();
+  const rgb = await pixels(rendered.asPng(), background);
+
+  const rgba = rendered.pixels;
+  const alpha = Uint8Array.from({ length: size * size }, (_, pixel) => rgba[pixel * 4 + 3]);
+  return outlineMatch(original, { rgb, tile: tile ? alpha : undefined });
 }
 
 async function rasters(reference: Buffer, drawing: string, background: string) {
@@ -112,10 +129,6 @@ function inkDistanceSquared(point: number[], targets: number[][]) {
     best = Math.min(best, segmentDistanceSquared(point, targets[index - 1], targets[index]));
   }
   return best;
-}
-
-export function distanceToInkSquared(point: number[], ink: string) {
-  return inkDistanceSquared(point, inkTarget(ink));
 }
 
 function inkMask(data: Buffer, ink: string, tolerance: number) {
@@ -245,14 +258,6 @@ function centralInkComponents(measured: InkComponents) {
   );
 }
 
-export function centralInkMeasurement(measured: InkComponents) {
-  const central = centralInkComponents(measured);
-  return {
-    parts: central.length,
-    coverage: central.reduce((total, part) => total + part.count, 0) / (size * size),
-  };
-}
-
 export function centralInkMask(measured: InkComponents) {
   const central = new Set(centralInkComponents(measured).map((part) => part.label));
   if (!central.size) return undefined;
@@ -304,41 +309,6 @@ function inkMatch(original: Buffer, result: Buffer, ink: string, tolerance: numb
   return { before, after, difference };
 }
 
-function distanceField(mask: Uint8Array) {
-  const missing = 1e6;
-  const diagonal = Math.SQRT2;
-  const distance = new Float32Array(mask.length);
-  for (let pixel = 0; pixel < mask.length; pixel++) distance[pixel] = mask[pixel] ? 0 : missing;
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      const pixel = y * size + x;
-      if (!distance[pixel]) continue;
-      let best = distance[pixel];
-      if (x) best = Math.min(best, distance[pixel - 1] + 1);
-      if (y) best = Math.min(best, distance[pixel - size] + 1);
-      if (x && y) best = Math.min(best, distance[pixel - size - 1] + diagonal);
-      if (x < size - 1 && y) best = Math.min(best, distance[pixel - size + 1] + diagonal);
-      distance[pixel] = best;
-    }
-  }
-
-  for (let y = size - 1; y >= 0; y--) {
-    for (let x = size - 1; x >= 0; x--) {
-      const pixel = y * size + x;
-      if (!distance[pixel]) continue;
-      let best = distance[pixel];
-      if (x < size - 1) best = Math.min(best, distance[pixel + 1] + 1);
-      if (y < size - 1) best = Math.min(best, distance[pixel + size] + 1);
-      if (x < size - 1 && y < size - 1)
-        best = Math.min(best, distance[pixel + size + 1] + diagonal);
-      if (x && y < size - 1) best = Math.min(best, distance[pixel + size - 1] + diagonal);
-      distance[pixel] = best;
-    }
-  }
-  return distance;
-}
-
 function contourDifference(original: Uint8Array, result: Uint8Array) {
   if (!original.some(Boolean) || !result.some(Boolean)) return undefined;
   const originalDistance = distanceField(original);
@@ -377,15 +347,6 @@ export function compareMasks(original: Uint8Array, result: Uint8Array) {
     iou: union ? intersection / union : 1,
     contour: contourDifference(original, result),
   };
-}
-
-export function dilateMask(mask: Uint8Array, radius: number) {
-  if (!Number.isFinite(radius) || radius < 0) throw new Error("mask radius must not be negative");
-  const distance = distanceField(mask);
-  const dilated = new Uint8Array(mask.length);
-  for (let pixel = 0; pixel < mask.length; pixel++)
-    dilated[pixel] = distance[pixel] <= radius ? 1 : 0;
-  return dilated;
 }
 
 export function analyzeInk(original: Buffer, result: Buffer, ink: string, tolerance = 64) {

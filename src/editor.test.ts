@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { gunzipSync, gzipSync } from "node:zlib";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
@@ -356,6 +356,8 @@ test("trace-shape copies a reference ink contour and reports connected component
     const file = join(cwd, "scene.json");
     expect(run(cwd, env, "open", "95-1", file).exitCode).toBe(0);
     const compared = run(cwd, env, "compare", "95-1", file, "--ink", "#22ccff");
+    expect(compared.stdout.toString()).toMatch(/outline gap \d+\.\d\d units/);
+    expect(existsSync(file.replace(".json", "-outline.png"))).toBe(true);
     expect(compared.exitCode, compared.stderr.toString()).toBe(0);
     expect(compared.stdout.toString()).toContain("component 2: reference box");
 

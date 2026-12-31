@@ -60,7 +60,7 @@
 }
 
 .comparison {
-  width: min(96vw, 508px);
+  width: min(96vw, 680px);
   border: none;
   color: inherit;
   border-radius: 12px;
@@ -73,14 +73,17 @@
 
 .comparison-grid {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: 16px;
   padding: 22px 14px;
 }
 
 .comparison figure {
+  flex: 1 1 120px;
   margin: 0;
   min-width: 0;
+  max-width: 192px;
   text-align: center;
 }
 
@@ -94,6 +97,26 @@
   max-width: 192px;
   aspect-ratio: 1;
   border-radius: 6px;
+}
+
+.outline canvas {
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+  box-shadow: 0 0 0 1px #eaebef;
+}
+
+.outline output {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+
+.outline .missing {
+  color: #dc2626;
+}
+
+.outline .extra {
+  color: #2563eb;
 }
 
 .comparison figure:first-child img,

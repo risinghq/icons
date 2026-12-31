@@ -1,5 +1,7 @@
 import { drawingGroup, drawings, previews } from "./assets";
 import { artwork } from "./layers";
+import { outlineMatch, outlinePicture } from "./outline";
+import { size } from "./raster";
 import { renderIcon } from "./svg";
 
 const section = document.querySelector<HTMLElement>(".gallery")!;
@@ -11,6 +13,7 @@ const overlay = dialog.querySelector("label")!;
 const slider = overlay.querySelector("input")!;
 const download = dialog.querySelector("a")!;
 const notice = dialog.querySelector<HTMLElement>('[role="alert"]')!;
+const outline = dialog.querySelector<HTMLElement>(".outline")!;
 const references = new Set(drawings.ids);
 
 function group(id: string) {
@@ -32,6 +35,34 @@ function sheetColor(image: HTMLImageElement) {
   return `rgb(${r} ${g} ${b})`;
 }
 
+function canvasPixels(image: HTMLImageElement, width: number, background: string) {
+  const canvas = new OffscreenCanvas(size, size);
+  const context = canvas.getContext("2d", { willReadFrequently: true })!;
+  context.drawImage(image, 0, 0, width, size);
+  const alpha = context.getImageData(0, 0, size, size).data.filter((_, index) => index % 4 === 3);
+
+  context.globalCompositeOperation = "destination-over";
+  context.fillStyle = background;
+  context.fillRect(0, 0, size, size);
+  const rgb = context.getImageData(0, 0, size, size).data.filter((_, index) => index % 4 !== 3);
+  return { rgb, alpha: Uint8Array.from(alpha) };
+}
+
+function drawOutline(preview: HTMLImageElement, recreation: HTMLImageElement, tile: boolean) {
+  const background = sheetColor(preview);
+  const reference = canvasPixels(preview, size * 2, background);
+  const drawing = canvasPixels(recreation, size, background);
+  const match = outlineMatch(reference.rgb, {
+    rgb: drawing.rgb,
+    tile: tile ? drawing.alpha : undefined,
+  });
+
+  const picture = new ImageData(outlinePicture(match), size, size);
+  outline.querySelector("canvas")!.getContext("2d")!.putImageData(picture, 0, 0);
+  outline.querySelector("output")!.textContent =
+    match.gap === null ? "Too few edges to measure" : `${match.gap.toFixed(1)} units apart`;
+}
+
 async function inspect(id: string, preview: HTMLImageElement) {
   const src = preview.src;
   const recreation = dialog.querySelector<HTMLImageElement>('img[alt="Recreation"]')!;
@@ -42,6 +73,7 @@ async function inspect(id: string, preview: HTMLImageElement) {
   dialog.classList.toggle("single", !paired);
 
   dialog.querySelectorAll("figure")[0].hidden = overlay.hidden = !paired;
+  outline.hidden = true;
   caption.textContent = paired ? "Preview" : "Studio design";
   for (const image of dialog.querySelectorAll("img")) image.src = src;
   slider.value = "0";
@@ -54,10 +86,12 @@ async function inspect(id: string, preview: HTMLImageElement) {
 
   try {
     let url = src;
+    let tile = false;
     if (paired) {
       const layers = await drawings.get(id);
       if (download.download !== id + ".svg") return;
-      if (!layers.tile) recreation.style.backgroundColor = sheetColor(preview);
+      tile = layers.tile;
+      if (!tile) recreation.style.backgroundColor = sheetColor(preview);
       caption.textContent =
         "model" in layers &&
         (layers.model === "scene" || layers.model === "recipe" || layers.model === "camera")
@@ -70,6 +104,12 @@ async function inspect(id: string, preview: HTMLImageElement) {
     recreation.src = url;
     download.href = url;
     download.hidden = false;
+
+    if (!paired) return;
+    await recreation.decode();
+    if (download.download !== id + ".svg") return;
+    drawOutline(preview, recreation, tile);
+    outline.hidden = false;
   } catch (error) {
     if (download.download === id + ".svg") notice.textContent = String(error);
   }

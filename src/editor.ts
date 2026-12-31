@@ -11,6 +11,7 @@ import { compactPalette, normalizeColor, type Scene } from "./scene";
 import {
   compare,
   compareInk,
+  drawingOutline,
   pixels,
   renderPixels,
   rgbError,
@@ -19,6 +20,7 @@ import {
   type InkStats,
 } from "./compare";
 import { traceInk, traceMask } from "./ink-trace";
+import { outlinePicture } from "./outline";
 import { renderIcon } from "./svg";
 
 type Entry = { node: Drawing; depth: number };
@@ -522,6 +524,19 @@ function inkComponentLines(reference: readonly InkComponent[], render: readonly 
   return lines;
 }
 
+async function compareOutline(id: string, file: string, data: Scene) {
+  const { reference, background } = await referencePanel(id);
+  const match = await drawingOutline(reference, drawingSvg(id, data), background, data.tile);
+  const out = defaultOut(file, "-outline.png");
+  await sharp(outlinePicture(match), { raw: { width: size, height: size, channels: 4 } })
+    .png()
+    .toFile(out);
+
+  if (match.gap === null) return ["outline: too few clear edges to measure", out];
+  const distances = `missing ${match.missing.toFixed(2)}; extra ${match.extra.toFixed(2)}`;
+  return [`outline gap ${match.gap.toFixed(2)} units: ${distances}`, out];
+}
+
 async function compareDrawing(args: string[]) {
   const [id, file] = args;
   const data = await readScene(file);
@@ -531,6 +546,7 @@ async function compareDrawing(args: string[]) {
   const out = option(args, "--out") ?? defaultOut(file, "-comparison.png");
   await Bun.write(out, strip);
   const lines = ["Mean absolute RGB error " + error.toFixed(2)];
+  lines.push(...(await compareOutline(id, file, data)));
 
   const ink = option(args, "--ink");
   if (ink) {

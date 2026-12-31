@@ -170,36 +170,25 @@ bun run shape-audit
 bun run shape-audit --ids app8p-2,app4p-8,app7-1 --limit 20
 ```
 
-The shape audit scans every library master once, collects each opaque solid or
-gradient paint material, measures overlap and contour mismatch against its
-proof, sorts the worst defects first and writes the full table to
-`out/shape-audit.json`. Rendered material support comes from a differential
-render: the audit recolors one material at a time and measures which final
-pixels change, so similarly colored shading elsewhere in the icon does not
-inflate the shape. Each reference pixel is assigned to its nearest material
-ink before the comparison, so repeated white corners, bright centers and other
-shared colors do not count as one another. Reference ink then counts only
-within about two canvas units of the rendered material, so a same-colored
-backdrop or distant repeated motif does not become a false shape mismatch. Its
-defect score is a triage order, not a truth value: it combines mean contour
-distance with missing overlap. A high row says where to look; the component
-lines, ink proof and four-panel comparison say what to change.
+The shape audit compares the outlines of every library master with its proof and
+ignores color. It finds the clear edges in both pictures and measures how far
+each edge sits from the nearest edge in the other picture, in canvas units.
+`missing` is the mean distance from the reference edges to the drawing, and
+`extra` is the mean distance from the drawing's edges to the reference. `gap` is
+the larger of the two, and the worst gap comes first. The full table goes to
+`out/shape-audit.json`; use `--out` for a different path.
 
-The audit adapts color tolerance to avoid gradients leaking into nearby tile or
-shadow colors and prints the selected tolerance as `tol`. Translucent lighting
-materials still compete for reference-pixel ownership, but they are not audited
-as contour subjects because their visible edges are soft blends rather than
-vector outlines. Broad rectangular tile backdrops are skipped for the same
-reason. The audit also skips empty and unsupported materials, including rows
-with less than 24 pixels of reference or render ink. Component-count changes
-such as `parts 15->4` often mean several details merged or vanished; coverage
-changes mean the material is too large or too small. `material RGB` is the mean
-color error inside the rendered material; use it with overlap to separate a
-visible color or shading mismatch from a contour-only mismatch. Rows whose
-source gradient is hidden under translucent lighting can still be ownership
-noise rather than contour evidence. Use `--out` for a different JSON path.
-After correcting a row, rerun the targeted command and inspect the corrected
-master at final sizes before publishing.
+A clear edge may match a fainter one, so a lower contrast does not count as a
+wrong shape. An edge that is faint in both pictures is not measured. The sheet
+behind a tile and the outer rim of the canvas are left out, because crops do not
+frame every tile alike. Drawings with too few clear edges are listed at the end
+instead of ranked; review those by eye.
+
+The gap measures distance, not cause. A highlight or bevel that the drawing
+leaves out raises it as much as a wrong curve does. To see which one it is, open
+the drawing in the gallery or run `bun run edit compare`, which prints the same
+gap and writes an outline picture. Red edges are missing from the drawing, blue
+edges are extra and dark edges agree.
 
 ## Review the reference sheets
 
