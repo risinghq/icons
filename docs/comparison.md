@@ -107,11 +107,12 @@ each one. `fit-path` moves and widens those points, so place them roughly and
 let it refine them. Start the taper inside the part it grows from to hide the
 join. The chameleon `app11-2p-1` is a body, an eye and a tapered tail.
 
-Fit the parts of a drawing one at a time. Name them first, then score each
-against its own part of the reference:
+Fit the parts of a drawing one at a time. Name each with
+`bun run edit rename <file> <node> <name>`, then score it against its own part
+of the reference. The chameleon's parts are already named:
 
 ```sh
-bun run edit rename out/editor/app4p-6.json n3 body
+bun run edit open app11-2p-1 out/editor/app11-2p-1.json
 bun run edit fit-path app11-2p-1 out/editor/app11-2p-1.json head --hole 0 --region 10,22,25,24
 ```
 
@@ -210,6 +211,13 @@ leaves out raises it as much as a wrong curve does. To see which one it is, open
 the drawing in the gallery or run `bun run edit compare`, which prints the same
 gap and writes an outline picture. Red edges are missing from the drawing, blue
 edges are extra and dark edges agree.
+
+`library/outline-limits.json` holds the largest gap each drawing may have, and
+the tests check every drawing against it. `publish` lowers the limit when a
+drawing improves and refuses one whose gap is over its limit. After a change
+that does not go through `publish`, run `bun run shape-audit --tighten`. Limits
+never rise: a test compares them with the last commit. A `null` limit marks a
+drawing with too few clear edges to measure.
 
 ## Review the reference sheets
 

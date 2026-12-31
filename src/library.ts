@@ -9,6 +9,10 @@ function root() {
   return process.env.ICONS_LIBRARY ?? import.meta.dir + "/../library";
 }
 
+export function outlineLimitsFile() {
+  return root() + "/outline-limits.json";
+}
+
 function archive(id: string) {
   if (!isDrawingId(id)) throw new Error("Invalid drawing ID");
   return root() + "/" + id.slice(0, id.lastIndexOf("-")) + ".json.gz";

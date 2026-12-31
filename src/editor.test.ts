@@ -249,6 +249,58 @@ test("fit moves a transform toward the reference pixels", async () => {
   }
 });
 
+test("publish tightens an outline limit and refuses a worse shape", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-limits-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const shape = { kind: "rect", x: 33, y: 30, width: 40, height: 40, rx: 0 };
+    const drawing = { kind: "paint", shape, paint: "0" };
+    const master = { model: "scene", tile: false, palette: ["#22ccff"], drawing };
+    writeFileSync(join(library, "90.json.gz"), gzipSync(JSON.stringify({ "90-1": master })));
+
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#dd0000"/><rect x="30" y="30" width="40" height="40" fill="#22ccff"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "90.json.gz"),
+      gzipSync(JSON.stringify({ "90-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    const limit = () =>
+      JSON.parse(readFileSync(join(library, "outline-limits.json"), "utf8"))["90-1"];
+    const publishAt = (x: number) => {
+      expect(run(cwd, env, "set", file, "n1", "shape.x", String(x)).exitCode).toBe(0);
+      return run(cwd, env, "publish", file, "90-1");
+    };
+    expect(run(cwd, env, "open", "90-1", file).exitCode).toBe(0);
+
+    expect(publishAt(33).exitCode).toBe(0);
+    const loose = limit();
+    expect(loose).toBeGreaterThan(0.5);
+    expect(publishAt(30).exitCode).toBe(0);
+    const tight = limit();
+    expect(tight).toBeLessThan(loose);
+
+    const published = readFileSync(join(library, "90.json.gz"));
+    const refused = publishAt(36);
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr.toString()).toContain("over its limit");
+    expect(limit()).toBe(tight);
+    expect(readFileSync(join(library, "90.json.gz")).equals(published)).toBe(true);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("fit-path moves and widens the points of a taper", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "icon-editor-fit-taper-"));
   try {

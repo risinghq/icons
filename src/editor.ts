@@ -22,6 +22,7 @@ import {
 } from "./compare";
 import { traceInk, traceMask } from "./ink-trace";
 import { outlinePicture } from "./outline";
+import { isOverLimit, loadLimits, saveLimits, tightenLimit } from "./outline-limits";
 import { renderIcon } from "./svg";
 
 type Entry = { node: Drawing; depth: number };
@@ -1225,13 +1226,22 @@ async function publishDrawing(args: string[]) {
   const opened = await readScene(file);
   const data = compactPalette(opened);
   validate(id, data);
-  if (data !== opened) await writeScene(file, data);
   const svg = drawingSvg(id, data);
   const { reference, background } = await referencePanel(id);
+
+  const limits = await loadLimits();
+  const { gap } = await drawingOutline(reference, svg, background, data.tile);
+  if (isOverLimit(gap, limits[id]))
+    throw new Error(
+      `${id} has an outline gap of ${gap?.toFixed(3) ?? "no clear edges"}, over its limit of ${limits[id]}; improve the shape before publishing`,
+    );
+
+  if (data !== opened) await writeScene(file, data);
   const { error } = await compare(reference, svg, background);
   const proof = await proofPair(reference, svg, background, data.tile);
   await saveLayers(id, data);
   await saveProof(id, proof);
+  await saveLimits({ ...limits, [id]: tightenLimit(gap, limits[id]) });
   console.log("published " + id + " · mean absolute RGB error " + error.toFixed(2));
 }
 

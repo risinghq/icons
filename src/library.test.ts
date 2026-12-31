@@ -2,6 +2,7 @@ import sharp from "sharp";
 import { compare, size } from "./compare";
 import { test, expect } from "bun:test";
 import { sheets, loadLayers } from "./library";
+import { referencePanel } from "./proof-image";
 import { loadProof } from "./proof-store";
 import { renderIcon } from "./svg";
 import { artwork } from "./layers";
@@ -40,54 +41,62 @@ test("bird silhouettes keep identical coverage when reversed", () => {
     }
 });
 
-for (const [id, limit] of [
-  ["10-67", 13],
-  ["app1-4", 4.5],
-  ["app7-5", 9.5],
-  ["app11-1", 9],
-  ["app14-7", 10],
-  ["app4p-6", 5],
-  ["app4p-7", 5],
-  ["app4p-8", 4],
-  ["app7-1", 7.5],
-  ["app8p-2", 8],
-  ["app17p-4", 2],
-  ["10-3", 18.5],
-  ["10-12", 32.5],
-  ["10-16", 41],
-  ["10-28", 56],
-  ["10-35", 55],
-  ["10-43", 39.5],
-  ["10-47", 54.5],
-  ["10-51", 34],
-  ["10-56", 33],
-  ["10-71", 26.5],
-  ["10-75", 34],
-  ["10-79", 46],
-  ["10-86", 17.5],
-  ["10-88", 25.5],
-  ["10-98", 25],
-  ["10-114", 26],
-  ["10-118", 32.5],
-  ["12-8", 40.5],
-  ["14-1", 28],
-  ["14-5", 23],
-  ["14-12", 29.5],
-  ["14-23", 17.5],
-  ["14-33", 24],
-  ["14-41", 20],
-  ["app7-4", 36.5],
-  ["9-5", 18],
-  ["9-7", 32.5],
-  ["12-6", 17],
-  ["12-7", 19],
-  ["14-16", 33],
-  ["10-119", 19],
-  ["logo3-4", 6],
-  ["logo4p-3", 5.5],
-  ["logo8p-4", 7],
-] as const)
-  test(id + " matches the gallery and preserves source detail", async () => {
+test("10-88, too faint for an outline limit, keeps its colors", async () => {
+  const { reference, background } = await referencePanel("10-88");
+  const layers = await loadLayers("10-88");
+  const svg = renderIcon("10-88", () => artwork(layers), 1024);
+  const { error } = await compare(reference, svg, background);
+  expect(error).toBeLessThan(25.5);
+});
+
+for (const id of [
+  "10-67",
+  "app1-4",
+  "app7-5",
+  "app11-1",
+  "app14-7",
+  "app4p-6",
+  "app4p-7",
+  "app4p-8",
+  "app7-1",
+  "app8p-2",
+  "app17p-4",
+  "10-3",
+  "10-12",
+  "10-16",
+  "10-28",
+  "10-35",
+  "10-43",
+  "10-47",
+  "10-51",
+  "10-56",
+  "10-71",
+  "10-75",
+  "10-79",
+  "10-86",
+  "10-88",
+  "10-98",
+  "10-114",
+  "10-118",
+  "12-8",
+  "14-1",
+  "14-5",
+  "14-12",
+  "14-23",
+  "14-33",
+  "14-41",
+  "app7-4",
+  "9-5",
+  "9-7",
+  "12-6",
+  "12-7",
+  "14-16",
+  "10-119",
+  "logo3-4",
+  "logo4p-3",
+  "logo8p-4",
+])
+  test(id + " has a gallery proof of its current drawing", async () => {
     const layers = await loadLayers(id);
     const svg = renderIcon(id, () => artwork(layers), 1024);
     const pair = await loadProof(id);
@@ -104,8 +113,7 @@ for (const [id, limit] of [
       .removeAlpha()
       .raw()
       .toBuffer();
-    const { strip, error } = await compare(reference, svg, "#" + background.toString("hex"));
-    expect(error).toBeLessThan(limit);
+    const { strip } = await compare(reference, svg, "#" + background.toString("hex"));
     if (layers.tile) {
       const panel = await proof
         .extract({ left: size, top: 0, width: size, height: size })

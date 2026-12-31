@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { drawingOutline } from "./compare";
 import { artwork, type Layers } from "./layers";
 import { sheets } from "./library";
+import { loadLimits, saveLimits, tightenLimit } from "./outline-limits";
 import { proofReference } from "./proof-image";
 import { proofSheets } from "./proof-store";
 import { renderIcon } from "./svg";
@@ -45,6 +46,18 @@ async function auditEntry({ id, master, proof }: Entry): Promise<AuditRow> {
   return { id, gap, missing, extra };
 }
 
+export async function auditLibrary(selected?: string[]) {
+  const rows: AuditRow[] = [];
+  for (const entry of await libraryEntries(selected)) rows.push(await auditEntry(entry));
+  return rows;
+}
+
+async function tightenLimits(rows: AuditRow[]) {
+  const limits = await loadLimits();
+  for (const { id, gap } of rows) limits[id] = tightenLimit(gap, limits[id]);
+  await saveLimits(limits);
+}
+
 function rowText({ id, gap, missing, extra }: AuditRow) {
   return `${gap!.toFixed(2)} ${id} · missing ${missing.toFixed(2)} · extra ${extra.toFixed(2)}`;
 }
@@ -54,10 +67,9 @@ async function main() {
   const limit = Number(option(args, "--limit") ?? 25);
   if (!Number.isInteger(limit) || limit < 1) throw new Error("--limit must be a positive integer");
   const out = option(args, "--out") ?? "out/shape-audit.json";
-  const entries = await libraryEntries(option(args, "--ids")?.split(","));
+  const rows = await auditLibrary(option(args, "--ids")?.split(","));
+  if (args.includes("--tighten")) await tightenLimits(rows);
 
-  const rows: AuditRow[] = [];
-  for (const entry of entries) rows.push(await auditEntry(entry));
   const measured = rows
     .filter((row) => row.gap !== null)
     .sort((a, b) => b.gap! - a.gap! || a.id.localeCompare(b.id));
