@@ -52,6 +52,17 @@ test("one misplaced part raises the far distance while the mean gap stays low", 
   expect(far!).toBeGreaterThan(2);
 });
 
+test("a very pale reference is still measured", () => {
+  const paleSquare = (left: number) => {
+    const rgb = new Uint8Array(size * size * 3).fill(255);
+    for (let y = 60; y < 130; y++) rgb.fill(210, (y * size + left) * 3, (y * size + left + 70) * 3);
+    return rgb;
+  };
+
+  expect(outlineMatch(paleSquare(60), { rgb: paleSquare(60) }).far).toBe(0);
+  expect(outlineMatch(paleSquare(60), { rgb: paleSquare(68) }).far!).toBeGreaterThan(2);
+});
+
 test("the shape audit ranks outline distance and ignores color and crop framing", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "shape-audit-"));
   try {

@@ -2,11 +2,12 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { Resvg } from "@resvg/resvg-js";
-import type { Drawing, Paint, Shape, TaperPoint } from "./drawing";
+import type { CornerPoint, Drawing, Paint, Point, Shape, TaperPoint } from "./drawing";
+import { enlarge } from "./enlarge";
 import { artwork, sceneLayers, type Layers } from "./layers";
 import { isDrawingId, loadLayers, saveLayers } from "./library";
 import { saveProof } from "./proof-store";
-import { referencePanel } from "./proof-image";
+import { proofReference, referencePanel } from "./proof-image";
 import { compactPalette, normalizeColor, type Scene } from "./scene";
 import { checkFields } from "./scene-fields";
 import {
@@ -887,11 +888,11 @@ function replacePathNumbers(d: string, values: readonly number[]) {
   return replaced;
 }
 
-type FittedShape = Exclude<Shape, { kind: "rect" }>;
+type FittedShape = Exclude<Shape, { kind: "rect" | "tile" }>;
 
 function requireFittedShape(shape: Shape | undefined, owner: string): FittedShape {
-  if (!shape || shape.kind === "rect")
-    throw new Error(owner + " is not a path, taper or ellipse shape");
+  if (!shape || shape.kind === "rect" || shape.kind === "tile")
+    throw new Error(owner + " is not a path, taper, blob, polygon or ellipse shape");
   return shape;
 }
 
@@ -911,7 +912,7 @@ function writeFittedShape(node: Drawing, hole: number | undefined, shape: Fitted
 // A circle has one radius here, so fitting cannot turn it into an ellipse.
 function shapeNumbers(shape: FittedShape): number[] {
   if (shape.kind === "path") return pathNumbers(shape.d);
-  if (shape.kind === "taper") return shape.points.flat();
+  if ("points" in shape) return shape.points.flat();
   const { cx, cy, rx, ry } = shape;
   return rx === ry ? [cx, cy, rx] : [cx, cy, rx, ry];
 }
@@ -922,7 +923,14 @@ function withShapeNumbers(shape: FittedShape, values: readonly number[]): Fitted
     const [cx, cy, rx, ry = rx] = values;
     return { ...shape, cx, cy, rx, ry };
   }
-  const points = shape.points.map((_, index): TaperPoint => [
+  if (shape.kind === "blob") {
+    const points = shape.points.map((_, index): Point => [
+      values[index * 2],
+      values[index * 2 + 1],
+    ]);
+    return { ...shape, points };
+  }
+  const points = shape.points.map((_, index): TaperPoint | CornerPoint => [
     values[index * 3],
     values[index * 3 + 1],
     values[index * 3 + 2],
@@ -932,7 +940,8 @@ function withShapeNumbers(shape: FittedShape, values: readonly number[]): Fitted
 
 function hasNegativeSize(shape: FittedShape) {
   if (shape.kind === "ellipse") return shape.rx < 0 || shape.ry < 0;
-  return shape.kind === "taper" && shape.points.some(([, , width]) => width < 0);
+  if (shape.kind === "path" || shape.kind === "blob") return false;
+  return shape.points.some(([, , size]) => size < 0);
 }
 
 function holeOption(args: string[]) {
@@ -965,6 +974,16 @@ function selectedPathNumbers(args: string[], count: number) {
   )
     throw new Error("--indexes must list path number indexes from 0 to " + (count - 1));
   return selected;
+}
+
+async function enlargeDrawing(args: string[]) {
+  const [id, file] = args;
+  if (!isDrawingId(id) || !file) throw new Error("enlarge needs a reference drawing id and file");
+  const data = await readScene(file);
+  const region = regionOption(args) ?? { x: 0, y: 0, width: 100, height: 100 };
+  const out = option(args, "--out") ?? defaultOut(file, "-enlarged.png");
+  await Bun.write(out, await enlarge(artwork(data), await referencePanel(id), region));
+  console.log(out);
 }
 
 async function fitPathDrawing(args: string[]) {
@@ -1272,16 +1291,28 @@ async function undoDrawing(args: string[]) {
   console.log("undid one edit · " + history.length + " left");
 }
 
+async function recutReference(file: string) {
+  const image = sharp(await Bun.file(file).bytes());
+  const { width, height } = await image.metadata();
+  if (width !== size || height !== size)
+    throw new Error(`A reference must be ${size} by ${size} pixels, not ${width} by ${height}`);
+  const png = await image.png().toBuffer();
+  return proofReference("data:image/png;base64," + png.toString("base64"));
+}
+
 async function publishDrawing(args: string[]) {
   const [file, id] = args;
+  const recut = option(args, "--reference");
   if (!isDrawingId(id)) throw new Error("publish needs a reference drawing id");
   const opened = await readScene(file);
   const data = compactPalette(opened);
   validate(id, data);
   const svg = drawingSvg(id, data);
-  const { reference, background } = await referencePanel(id);
+  const { reference, background } = await (recut ? recutReference(recut) : referencePanel(id));
 
   const limits = await loadLimits();
+  // The stored limit was measured from the old reference.
+  if (recut) delete limits[id];
   const outline = await drawingOutline(reference, svg, background, data.tile);
   if (isOverLimit(outline, limits[id])) {
     const distances = ({ gap, far }: OutlineDistances) =>
@@ -1307,6 +1338,7 @@ function usage() {
   bun src/editor.ts inspect <file>
   bun src/editor.ts render <file> [--size px] [--grid] [--svg out.svg] [--png out.png]
   bun src/editor.ts compare <id> <file> [--out comparison.png] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--ink-out ink.png]
+  bun src/editor.ts enlarge <id> <file> [--region x,y,width,height] [--out enlarged.png]
   bun src/editor.ts set <file> <node> <property.path> <json-or-string>
   bun src/editor.ts palette <file> <index> <#rrggbb|#rrggbbaa>
   bun src/editor.ts add <file> <group> <node-json|@file> [index]
@@ -1320,7 +1352,7 @@ function usage() {
   bun src/editor.ts rename <file> <node> <name>
   bun src/editor.ts remove <file> <node>
   bun src/editor.ts undo <file>
-  bun src/editor.ts publish <file> <id>
+  bun src/editor.ts publish <file> <id> [--reference crop.png]
 
 Open converts a recipe, surface or traced master to an editable scene when needed.
 Use inspect for stable node addresses, render/compare after each change, and
@@ -1333,6 +1365,7 @@ try {
   else if (command === "inspect") await inspectDrawing(args);
   else if (command === "render") await renderDrawing(args);
   else if (command === "compare") await compareDrawing(args);
+  else if (command === "enlarge") await enlargeDrawing(args);
   else if (command === "set") await changeDrawing(args);
   else if (command === "palette") await paletteDrawing(args);
   else if (command === "add") await addDrawing(args);

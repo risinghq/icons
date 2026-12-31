@@ -303,6 +303,28 @@ test("publish tightens an outline limit and refuses a worse shape", async () => 
     expect(refused.stderr.toString()).toContain("over its limit");
     expect(limit()).toEqual(tight);
     expect(readFileSync(join(library, "90.json.gz")).equals(published)).toBe(true);
+
+    const recut = join(cwd, "recut.png");
+    const recutTo = (width: number) =>
+      sharp(reference)
+        .extract({ left: 12, top: 0, width: 180, height: 192 })
+        .extend({ right: width - 180, background: "#dd0000" })
+        .png()
+        .toFile(recut);
+    const publishRecut = () => run(cwd, env, "publish", file, "90-1", "--reference", recut);
+    expect(run(cwd, env, "set", file, "n1", "shape.x", "24").exitCode).toBe(0);
+
+    await recutTo(200);
+    const wrongSize = publishRecut();
+    expect(wrongSize.exitCode).toBe(1);
+    expect(wrongSize.stderr.toString()).toContain("192 by 192");
+
+    await recutTo(192);
+    const moved = publishRecut();
+    expect(moved.exitCode, moved.stderr.toString()).toBe(0);
+    expect(limit().far).toBeLessThan(1);
+    expect(run(cwd, env, "publish", file, "90-1").exitCode).toBe(0);
+    expect(publishAt(30).exitCode).toBe(1);
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }

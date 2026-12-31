@@ -70,6 +70,9 @@ Coordinates start at the top left. A drawing can extend past the edge.
 - Draw a contour with `path` using SVG path data, or use `rect` and
   `ellipse`. Omit the second ellipse radius for a circle. For a line that
   changes width, pass `[x, y, width]` points to `taper` and paint it with `fill`.
+- For a lopsided round shape, pass `[x, y]` points on its edge to `blob`. The
+  outline runs smoothly through all of them. For a shape with straight sides,
+  pass `[x, y, radius]` corners to `polygon`. A radius of 0 keeps a corner sharp.
 - Paint a shape with `fill` or `stroke`. Pass a color, a vertical
   `linear` gradient or a radial `glow`. For a glow, express the center,
   radius and ordered stop offsets as fractions of the shape's bounds.

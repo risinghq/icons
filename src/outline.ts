@@ -3,16 +3,18 @@ import { distanceField, size } from "./raster";
 // Channel steps across two pixels. A clear edge must find a counterpart, and a
 // faint edge may be one, so a contrast difference is not a shape difference.
 const clearStep = 90;
-const faintStep = 30;
+const faintShare = 1 / 3;
 
 // A blurred or pale reference spreads each edge over several pixels, so none
-// may reach the clear step. Its clearest edges still outline the drawing.
-const softStep = 50;
+// may reach the clear step. The first of these that finds enough edges still
+// outlines the drawing.
+const softerSteps = [50, 40];
 
 // Sheet crops carry a sliver of their neighbors, and tile corners belong to
 // the crop rather than to the drawing.
 const margin = 6;
 const deepestBackdrop = 24;
+const backdropSpread = 30;
 const fewestEdgePixels = 60;
 const farthestUnits = 20;
 const farShare = 0.95;
@@ -81,7 +83,7 @@ function sheetBackdrop(rgb: ArrayLike<number>) {
     if (depth < 0 || depth > deepestBackdrop || backdrop[pixel]) return;
 
     for (let channel = 0; channel < 3; channel++)
-      if (Math.abs(rgb[pixel * 3 + channel] - rgb[channel]) > faintStep) return;
+      if (Math.abs(rgb[pixel * 3 + channel] - rgb[channel]) > backdropSpread) return;
     backdrop[pixel] = 1;
     queue.push(pixel);
   };
@@ -139,10 +141,13 @@ export function outlineMatch(referenceRgb: ArrayLike<number>, drawing: Picture):
   const area = comparedArea(referenceRgb, drawing.tile);
   const before = gradient(referenceRgb);
   const after = gradient(drawing.rgb);
-  const step = hasEnoughEdges(edges(before, area, clearStep)) ? clearStep : softStep;
+  const step =
+    [clearStep, ...softerSteps].find((weakest) => hasEnoughEdges(edges(before, area, weakest))) ??
+    clearStep;
   const reference = edges(before, area, step);
   const render = edges(after, area, step);
 
+  const faintStep = step * faintShare;
   const missingDistances = edgeDistances(reference, edges(after, area, faintStep));
   const extraDistances = edgeDistances(render, edges(before, area, faintStep));
   const missing = mean(missingDistances);

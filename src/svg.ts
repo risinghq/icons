@@ -1,5 +1,5 @@
 import type { Drawing, Icon, Paint, Shape } from "./drawing";
-import { taperOutline } from "./taper";
+import { shapePath } from "./shape-path";
 
 export function svg(body: string, size: number) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="${size}" height="${size}">${body}</svg>`;
@@ -15,8 +15,8 @@ function attribute(value: string) {
 }
 
 export function geometry(shape: Shape, style = ""): string {
-  if (shape.kind === "taper")
-    return geometry({ kind: "path", d: taperOutline(shape.points) }, style);
+  if ("points" in shape || shape.kind === "tile")
+    return geometry({ kind: "path", d: shapePath(shape) }, style);
 
   const { kind, ...properties } = shape;
   const attributes = Object.entries(properties).map(([key, value]) => {

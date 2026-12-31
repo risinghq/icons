@@ -1,5 +1,6 @@
 export type Point = readonly [number, number];
 export type TaperPoint = readonly [x: number, y: number, width: number];
+export type CornerPoint = readonly [x: number, y: number, radius: number];
 type Stop = readonly [number, string];
 type Gradient = Readonly<
   | { kind: "linear"; stops: readonly Stop[] }
@@ -10,6 +11,9 @@ export type Paint = string | Gradient;
 export type Shape = Readonly<
   | { kind: "path"; d: string }
   | { kind: "taper"; points: readonly TaperPoint[] }
+  | { kind: "blob"; points: readonly Point[] }
+  | { kind: "polygon"; points: readonly CornerPoint[] }
+  | { kind: "tile" }
   | { kind: "ellipse"; cx: number; cy: number; rx: number; ry: number }
   | { kind: "rect"; x: number; y: number; width: number; height: number; rx: number }
 >;
@@ -43,6 +47,8 @@ export const icon = (recipe: Icon) => recipe;
 
 export const path = (d: string): Shape => ({ kind: "path", d });
 export const taper = (...points: TaperPoint[]): Shape => ({ kind: "taper", points });
+export const blob = (...points: Point[]): Shape => ({ kind: "blob", points });
+export const polygon = (...points: CornerPoint[]): Shape => ({ kind: "polygon", points });
 export const ellipse = (cx: number, cy: number, rx: number, ry = rx): Shape => ({
   kind: "ellipse",
   cx,
@@ -122,9 +128,7 @@ export function mirrored(part: Drawing) {
   return group(part, move(part, { scale: [-1, 1] }));
 }
 
-export const tileOutline = path(
-  "M30 0H70C91 0 100 9 100 30V70C100 91 91 100 70 100H30C9 100 0 91 0 70V30C0 9 9 0 30 0",
-);
+export const tileOutline: Shape = { kind: "tile" };
 
 export function tile(
   mark: Drawing,

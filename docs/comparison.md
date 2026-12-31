@@ -34,7 +34,7 @@ entry is absent; that bootstrapped drawing is stored as scene geometry. Only
 the standalone trace command fits a drawing to pixels.
 
 Edit a master as a [scene](../src/scene.ts): a canonical hex palette and a
-tree of paths, tapers, rectangles, ellipses, transforms, clips, cutouts,
+tree of paths, tapers, blobs, polygons, rectangles, ellipses, transforms, clips, cutouts,
 shadows and lights. The [lettering helper](../src/lettering.ts) converts Inter and Source
 Serif 4 glyphs to paths during construction. Check letterforms, surface
 details and complex scenes against the original before publishing a recreation.
@@ -116,9 +116,22 @@ colors stay as they are. It cannot add a missing part or turn a wrong shape into
 the right one, so redraw those first. It leaves paths with relative commands
 alone.
 
-Enlarge the result before publishing, because a lower distance can hide damage.
+Enlarge the result before publishing, because a lower distance can hide damage:
+
+```sh
+bun run edit enlarge 17-4 out/editor/17-4.json --region 10,10,40,40
+```
+
+`enlarge` shows the reference, the drawing, and the drawing's bare lines over the
+reference, on one grid. Blob, polygon and taper points appear as dots, so you can
+read a correction straight off the grid. Leave out `--region` for the whole canvas.
 Look hardest at a busy scene such as the photo tile `10-28`, where a small part
 can move onto a nearby edge that is not its own.
+
+Draw a lopsided round part as a `blob`, whose edge runs smoothly through its
+`[x, y]` points, and a straight-sided part as a `polygon` of `[x, y, radius]`
+corners. `fit-path` and `fit-outline` move both. An ellipse cannot fit a lopsided
+part, however it is moved.
 
 Draw a limb, tail or brush mark that narrows as a `taper` shape. Its `points`
 are `[x, y, width]` values along the centerline, and the curve passes through
@@ -251,9 +264,20 @@ edges are extra and dark edges agree.
 `library/outline-limits.json` holds the largest `gap` and `far` each drawing may
 have, and the tests check every drawing against both. `publish` lowers a limit
 when a drawing improves and refuses one that is over either limit. After a change
-that does not go through `publish`, run `bun run shape-audit --tighten`. Limits
-never rise: a test compares them with the last commit. A `null` limit marks a
-drawing with too few clear edges to measure.
+that does not go through `publish`, run `bun run shape-audit --tighten`. A `null`
+limit marks a drawing with too few clear edges to measure.
+
+A test compares the limits with the last commit and lets one rise only when that
+drawing's reference changed too. To replace a badly cut reference, pass the new
+192-pixel crop to `publish`. It stores the crop and measures a new limit from it:
+
+```sh
+bun run edit publish out/editor/10-6.json 10-6 --reference out/recrop/10-6.png
+```
+
+Tiles on sheet 10 do not sit on an even grid. `tileCenters` in [the crop
+definitions](../src/sheets.ts) lists where each one is, and a test fails when a
+stored reference is more than 1 unit off center.
 
 ## Review the reference sheets
 

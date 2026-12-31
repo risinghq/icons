@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { Resvg } from "@resvg/resvg-js";
 import {
+  blob,
   cutout,
   ellipse,
   fill,
@@ -9,6 +10,7 @@ import {
   icon,
   linear,
   move,
+  polygon,
   rect,
   repeat,
   shadow,
@@ -72,6 +74,34 @@ test("a taper narrows along its centerline and rounds both ends", () => {
   expect(() => renderIcon("bad", () => fill(taper([0, 0, 4], [9, 9, -1]), "red"), 32)).toThrow(
     "taper width must not be negative",
   );
+});
+
+test("a blob passes through its points and stays round between them", () => {
+  const disc = fill(blob([50, 20], [80, 50], [50, 80], [20, 50]), "red");
+  const pixel = sample(renderIcon("disc", () => disc, 100));
+
+  const insideDiagonal = 50 + Math.floor(29 * Math.SQRT1_2) - 1;
+  const outsideDiagonal = 50 + Math.ceil(31 * Math.SQRT1_2) + 1;
+  expect(pixel(insideDiagonal, insideDiagonal)[3]).toBe(255);
+  expect(pixel(outsideDiagonal, outsideDiagonal)[3]).toBe(0);
+  expect(pixel(78, 50)[3]).toBe(255);
+  expect(pixel(82, 50)[3]).toBe(0);
+  expect(() => renderIcon("bad", () => fill(blob([0, 0], [9, 9]), "red"), 32)).toThrow(
+    "blob needs three or more points",
+  );
+});
+
+test("a polygon rounds only the corners that have a radius", () => {
+  const card = fill(polygon([20, 20, 0], [80, 20, 20], [80, 80, 0], [20, 80, 0]), "red");
+  const pixel = sample(renderIcon("card", () => card, 100));
+
+  expect(pixel(21, 21)[3]).toBe(255);
+  expect(pixel(78, 21)[3]).toBe(0);
+  expect(pixel(73, 27)[3]).toBe(255);
+  expect(pixel(78, 78)[3]).toBe(255);
+  expect(() =>
+    renderIcon("bad", () => fill(polygon([0, 0, 0], [9, 0, -1], [9, 9, 0]), "red"), 32),
+  ).toThrow("polygon radius must not be negative");
 });
 
 test("a softened bar fades out instead of being cut off", () => {

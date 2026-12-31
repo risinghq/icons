@@ -1,6 +1,6 @@
 import { Resvg } from "@resvg/resvg-js";
 import { pixels, rgbError } from "./compare";
-import { tileOutline, type Drawing, type Shape } from "./drawing";
+import type { Drawing, Shape } from "./drawing";
 import { artwork, type Layers } from "./layers";
 import { outlineMatch } from "./outline";
 import { jointTurns, pathTokens } from "./path-joints";
@@ -90,8 +90,11 @@ function shapeSlots(shape: Shape): Slot[] {
     };
   };
 
+  if (shape.kind === "tile") return [];
   if (shape.kind === "path") return pathSlots(shape);
-  if (shape.kind === "taper")
+  if (shape.kind === "blob")
+    return shape.points.flatMap((point) => [property(point, 0, "x"), property(point, 1, "y")]);
+  if ("points" in shape)
     return shape.points.flatMap((point) => [
       property(point, 0, "x"),
       property(point, 1, "y"),
@@ -154,16 +157,12 @@ function shapeHandles(shape: Shape): Handle[] {
   return [...whole, ...[...aligned.values()].map((group) => together(group, firstStep / 2))];
 }
 
-function isTile(boundary: Shape) {
-  return boundary.kind === "path" && tileOutline.kind === "path" && boundary.d === tileOutline.d;
-}
-
 function sceneShapes(drawing: Drawing): Shape[] {
   if (drawing.kind === "group") return drawing.children.flatMap(sceneShapes);
   if (drawing.kind === "paint") return [drawing.shape];
   const inner = sceneShapes(drawing.child);
   if (drawing.kind === "cutout") return [...inner, ...drawing.holes];
-  if (drawing.kind === "clip" && !isTile(drawing.boundary)) return [...inner, drawing.boundary];
+  if (drawing.kind === "clip") return [...inner, drawing.boundary];
   return inner;
 }
 
