@@ -91,14 +91,18 @@ export function contourLoops(field: Float32Array, width: number, threshold: numb
   for (const start of links.keys()) {
     let key = start;
     const loop: Point[] = [];
+    // A key rewritten by a second cell can walk into a cycle that never
+    // returns to start — bound the walk by the number of links.
+    const bound = links.size + 2;
     do {
       loop.push(positions.get(key)!);
       const next = links.get(key);
-      if (next === undefined) throw new Error("Open contour");
+      if (next === undefined) break;
       links.delete(key);
       key = next;
+      if (loop.length > bound) break;
     } while (key !== start);
-    if (loop.length >= 5) loops.push(loop);
+    if (key === start && loop.length >= 5) loops.push(loop);
   }
   return loops;
 }
