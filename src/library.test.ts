@@ -2,7 +2,6 @@ import sharp from "sharp";
 import { compare, size } from "./compare";
 import { test, expect } from "bun:test";
 import { sheets, loadLayers } from "./library";
-import { referencePanel } from "./proof-image";
 import { loadProof } from "./proof-store";
 import { renderIcon } from "./svg";
 import { artwork } from "./layers";
@@ -39,14 +38,6 @@ test("bird silhouettes keep identical coverage when reversed", () => {
           .pixels.filter((_, i) => i % 4 === 3);
       expect(mask("#000")).toEqual(mask("#fff"));
     }
-});
-
-test("10-88, too faint for an outline limit, keeps its colors", async () => {
-  const { reference, background } = await referencePanel("10-88");
-  const layers = await loadLayers("10-88");
-  const svg = renderIcon("10-88", () => artwork(layers), 1024);
-  const { error } = await compare(reference, svg, background);
-  expect(error).toBeLessThan(25.5);
 });
 
 for (const id of [

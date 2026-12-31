@@ -5,6 +5,10 @@ import { distanceField, size } from "./raster";
 const clearStep = 90;
 const faintStep = 30;
 
+// A blurred or pale reference spreads each edge over several pixels, so none
+// may reach the clear step. Its clearest edges still outline the drawing.
+const softStep = 50;
+
 // Sheet crops carry a sliver of their neighbors, and tile corners belong to
 // the crop rather than to the drawing.
 const margin = 6;
@@ -119,17 +123,21 @@ function meanDistance(from: Uint8Array, to: Uint8Array) {
   return count ? total / count : 0;
 }
 
+function hasEnoughEdges(mask: Uint8Array) {
+  return mask.reduce((total, edge) => total + edge, 0) >= fewestEdgePixels;
+}
+
 export function outlineMatch(referenceRgb: ArrayLike<number>, drawing: Picture): OutlineMatch {
   const area = comparedArea(referenceRgb, drawing.tile);
   const before = gradient(referenceRgb);
   const after = gradient(drawing.rgb);
-  const reference = edges(before, area, clearStep);
-  const render = edges(after, area, clearStep);
+  const step = hasEnoughEdges(edges(before, area, clearStep)) ? clearStep : softStep;
+  const reference = edges(before, area, step);
+  const render = edges(after, area, step);
 
   const missing = meanDistance(reference, edges(after, area, faintStep));
   const extra = meanDistance(render, edges(before, area, faintStep));
-  const edgePixels = reference.reduce((total, edge) => total + edge, 0);
-  const gap = edgePixels < fewestEdgePixels ? null : Math.max(missing, extra);
+  const gap = hasEnoughEdges(reference) ? Math.max(missing, extra) : null;
   return { gap, missing, extra, reference, render };
 }
 

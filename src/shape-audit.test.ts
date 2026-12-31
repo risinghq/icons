@@ -50,12 +50,17 @@ test("the shape audit ranks outline distance and ignores color and crop framing"
       "93-2": master({ x: 36, ink: "#000000" }),
       "93-3": master(black, true),
       "93-4": master({ x: 30, ink: "#fafafa" }),
+      "93-5": master(black),
+      "93-6": master({ x: 36, ink: "#000000" }),
     };
+    const blurredSquare = `<filter id="blur"><feGaussianBlur stdDeviation="1.6"/></filter><g filter="url(#blur)">${square(black)}</g>`;
     const references = {
       "93-1": await proof(sheet + square(black)),
       "93-2": await proof(sheet + square(black)),
       "93-3": await proof(offsetTile + square(black)),
       "93-4": await proof(sheet),
+      "93-5": await proof(sheet + blurredSquare),
+      "93-6": await proof(sheet + blurredSquare),
     };
     writeFileSync(join(library, "93.json.gz"), gzipSync(JSON.stringify(masters)));
     writeFileSync(join(proofs, "93.json.gz"), gzipSync(JSON.stringify(references)));
@@ -70,8 +75,10 @@ test("the shape audit ranks outline distance and ignores color and crop framing"
 
     const rows: { id: string; gap: number | null }[] = JSON.parse(readFileSync(out, "utf8"));
     const gaps = new Map(rows.map((row) => [row.id, row.gap]));
-    expect(rows[0].id).toBe("93-2");
+    expect(rows.slice(0, 2).map((row) => row.id)).toEqual(expect.arrayContaining(["93-2", "93-6"]));
     expect(gaps.get("93-2")).toBeGreaterThan(1.5);
+    expect(gaps.get("93-6")).toBeGreaterThan(1.5);
+    expect(gaps.get("93-5")).toBeLessThan(0.3);
     expect(gaps.get("93-1")).toBeLessThan(0.3);
     expect(gaps.get("93-3")).toBeLessThan(0.3);
     expect(gaps.get("93-4")).toBeNull();

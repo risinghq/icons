@@ -203,8 +203,9 @@ the larger of the two, and the worst gap comes first. The full table goes to
 A clear edge may match a fainter one, so a lower contrast does not count as a
 wrong shape. An edge that is faint in both pictures is not measured. The sheet
 behind a tile and the outer rim of the canvas are left out, because crops do not
-frame every tile alike. Drawings with too few clear edges are listed at the end
-instead of ranked; review those by eye.
+frame every tile alike. When a blurred or pale reference has too few clear
+edges, the audit uses its softer edges instead. A reference without enough of
+those either is listed at the end instead of ranked; review it by eye.
 
 The gap measures distance, not cause. A highlight or bevel that the drawing
 leaves out raises it as much as a wrong curve does. To see which one it is, open

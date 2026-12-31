@@ -12,6 +12,7 @@ import {
   rect,
   repeat,
   shadow,
+  soften,
   taper,
 } from "./drawing";
 import { renderIcon } from "./svg";
@@ -71,6 +72,14 @@ test("a taper narrows along its centerline and rounds both ends", () => {
   expect(() => renderIcon("bad", () => fill(taper([0, 0, 4], [9, 9, -1]), "red"), 32)).toThrow(
     "taper width must not be negative",
   );
+});
+
+test("a softened bar fades out instead of being cut off", () => {
+  const bar = soften(fill(rect(20, 44, 60, 12), "red"), 3);
+  const pixel = sample(renderIcon("bar", () => bar, 100));
+  const alpha = [50, 55, 58, 60].map((y) => pixel(50, y)[3]);
+  expect(alpha).toEqual(alpha.toSorted((a, b) => b - a));
+  expect(alpha[3]).toBeGreaterThan(0);
 });
 
 test("invalid recipe values identify the drawing and property", () => {

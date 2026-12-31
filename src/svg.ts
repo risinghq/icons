@@ -67,8 +67,12 @@ function gradient(paint: Exclude<Paint, string>, id: string) {
   return `<radialGradient id="${id}" cx="${finite("cx", cx)}" cy="${finite("cy", cy)}" r="${paint.radius}">${stops}</radialGradient>`;
 }
 
+// Room for a blur to fade out. It stays relative to the shape because resvg
+// crops a clipped drawing when a filter reaches far outside the canvas.
+const filterArea = 'x="-50%" y="-50%" width="200%" height="200%"';
+
 function filter(id: string, { blur = 4, dy = 6, opacity = 0.28 }: NodeOf<"shadow">["light"]) {
-  return `<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%">
+  return `<filter id="${id}" ${filterArea}>
     <feGaussianBlur in="SourceAlpha" stdDeviation="${finite("blur", blur)}"/>
     <feOffset dy="${finite("dy", dy)}"/>
     <feComponentTransfer><feFuncA type="linear" slope="${finite("opacity", opacity)}"/></feComponentTransfer>
@@ -144,7 +148,7 @@ class Document {
         const ref = this.define(
           node,
           (id) =>
-            `<filter id="${id}" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${finite("blur", node.radius)}"/></filter>`,
+            `<filter id="${id}" ${filterArea} color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="${finite("blur", node.radius)}"/></filter>`,
         );
         return `<g filter="${ref}">${this.draw(node.child, radius)}</g>`;
       }
