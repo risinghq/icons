@@ -1,4 +1,5 @@
 export type Point = readonly [number, number];
+export type TaperPoint = readonly [x: number, y: number, width: number];
 type Stop = readonly [number, string];
 type Gradient = Readonly<
   | { kind: "linear"; stops: readonly Stop[] }
@@ -8,6 +9,7 @@ export type Paint = string | Gradient;
 
 export type Shape = Readonly<
   | { kind: "path"; d: string }
+  | { kind: "taper"; points: readonly TaperPoint[] }
   | { kind: "ellipse"; cx: number; cy: number; rx: number; ry: number }
   | { kind: "rect"; x: number; y: number; width: number; height: number; rx: number }
 >;
@@ -40,6 +42,7 @@ export type Icon = (context: { readonly px: number; readonly ink?: string }) => 
 export const icon = (recipe: Icon) => recipe;
 
 export const path = (d: string): Shape => ({ kind: "path", d });
+export const taper = (...points: TaperPoint[]): Shape => ({ kind: "taper", points });
 export const ellipse = (cx: number, cy: number, rx: number, ry = rx): Shape => ({
   kind: "ellipse",
   cx,

@@ -68,7 +68,8 @@ Use the [drawing functions](../src/drawing.ts) on a 100 × 100 canvas.
 Coordinates start at the top left. A drawing can extend past the edge.
 
 - Draw a contour with `path` using SVG path data, or use `rect` and
-  `ellipse`. Omit the second ellipse radius for a circle.
+  `ellipse`. Omit the second ellipse radius for a circle. For a line that
+  changes width, pass `[x, y, width]` points to `taper` and paint it with `fill`.
 - Paint a shape with `fill` or `stroke`. Pass a color, a vertical
   `linear` gradient or a radial `glow`. For a glow, express the center,
   radius and ordered stop offsets as fractions of the shape's bounds.

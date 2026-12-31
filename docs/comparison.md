@@ -34,8 +34,8 @@ entry is absent; that bootstrapped drawing is stored as scene geometry. Only
 the standalone trace command fits a drawing to pixels.
 
 Edit a master as a [scene](../src/scene.ts): a canonical hex palette and a
-tree of paths, rectangles, ellipses, transforms, clips, cutouts, shadows and
-lights. The [lettering helper](../src/lettering.ts) converts Inter and Source
+tree of paths, tapers, rectangles, ellipses, transforms, clips, cutouts,
+shadows and lights. The [lettering helper](../src/lettering.ts) converts Inter and Source
 Serif 4 glyphs to paths during construction. Check letterforms, surface
 details and complex scenes against the original before publishing a recreation.
 
@@ -100,6 +100,12 @@ because their boolean flags must not be continuous fit parameters. Reduce
 `--rounds` for a quick probe, then inspect the proof. The optimizer minimizes
 pixels, not elegance, so reject a self-intersecting or overfit path with `undo`
 and fit fewer indexes.
+
+Draw a limb, tail or brush mark that narrows as a `taper` shape. Its `points`
+are `[x, y, width]` values along the centerline, and the curve passes through
+each one. `fit-path` moves and widens those points, so place them roughly and
+let it refine them. Start the taper inside the part it grows from to hide the
+join. The chameleon `app11-2p-1` is a body, an eye and a tapered tail.
 
 When the path structure itself cannot express the reference contour, replace it
 from the reference ink mask:

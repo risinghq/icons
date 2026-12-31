@@ -12,6 +12,7 @@ import {
   rect,
   repeat,
   shadow,
+  taper,
 } from "./drawing";
 import { renderIcon } from "./svg";
 
@@ -53,6 +54,23 @@ test("a transformed cutout removes alpha on both layers", () => {
   expect(pixel(55, 30)[3]).toBe(0);
   expect(pixel(70, 30)).toEqual([0, 0, 255, 255]);
   expect(pixel(80, 30)).toEqual([255, 0, 0, 255]);
+});
+
+test("a taper narrows along its centerline and rounds both ends", () => {
+  const wedge = fill(taper([20, 50, 24], [50, 50, 14], [80, 50, 4]), "red");
+  const pixel = sample(renderIcon("wedge", () => wedge, 100));
+  const height = (x: number) =>
+    Array.from({ length: 100 }, (_, y) => pixel(x, y)[3]).filter((alpha) => alpha > 127).length;
+
+  expect(height(20)).toBeWithin(23, 26);
+  expect(height(50)).toBeWithin(13, 16);
+  expect(height(80)).toBeWithin(3, 6);
+  expect(pixel(10, 50)[3]).toBe(255);
+  expect(pixel(9, 39)[3]).toBe(0);
+  expect(pixel(84, 50)[3]).toBe(0);
+  expect(() => renderIcon("bad", () => fill(taper([0, 0, 4], [9, 9, -1]), "red"), 32)).toThrow(
+    "taper width must not be negative",
+  );
 });
 
 test("invalid recipe values identify the drawing and property", () => {

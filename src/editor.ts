@@ -2,7 +2,7 @@ import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
 import { Resvg } from "@resvg/resvg-js";
-import type { Drawing, Paint, Shape } from "./drawing";
+import type { Drawing, Paint, Shape, TaperPoint } from "./drawing";
 import { artwork, sceneLayers, type Layers } from "./layers";
 import { isDrawingId, loadLayers, saveLayers } from "./library";
 import { saveProof } from "./proof-store";
@@ -115,7 +115,7 @@ function shapeText(shape: Shape) {
     kind +
     " " +
     Object.entries(values)
-      .map(([key, value]) => `${key}=${value}`)
+      .map(([key, value]) => `${key}=${Array.isArray(value) ? compact(value) : value}`)
       .join(" ")
   );
 }
@@ -867,10 +867,30 @@ function replacePathNumbers(d: string, values: readonly number[]) {
   return replaced;
 }
 
-function pathNode(node: Drawing, id: string) {
-  if (node.kind !== "paint" || node.shape.kind !== "path")
-    throw new Error(id + " is not a paint node with a path shape");
-  return node.shape;
+type FittedShape = Extract<Shape, { kind: "path" | "taper" }>;
+
+function fittedNode(node: Drawing, id: string) {
+  if (node.kind !== "paint" || (node.shape.kind !== "path" && node.shape.kind !== "taper"))
+    throw new Error(id + " is not a paint node with a path or taper shape");
+  return node as { shape: FittedShape };
+}
+
+function shapeNumbers(shape: FittedShape) {
+  return shape.kind === "path" ? pathNumbers(shape.d) : shape.points.flat();
+}
+
+function withShapeNumbers(shape: FittedShape, values: readonly number[]): FittedShape {
+  if (shape.kind === "path") return { ...shape, d: replacePathNumbers(shape.d, values) };
+  const points = shape.points.map((_, index): TaperPoint => [
+    values[index * 3],
+    values[index * 3 + 1],
+    values[index * 3 + 2],
+  ]);
+  return { ...shape, points };
+}
+
+function hasNegativeWidth(shape: FittedShape) {
+  return shape.kind === "taper" && shape.points.some(([, , width]) => width < 0);
 }
 
 function selectedPathNumbers(args: string[], count: number) {
@@ -891,10 +911,10 @@ async function fitPathDrawing(args: string[]) {
     throw new Error("fit-path needs a reference drawing id, file and node id");
   const original = await readScene(file);
   const working = clone(original);
-  const shape = pathNode(find(working.drawing, targetId), targetId);
-  const numbers = pathNumbers(shape.d);
+  const { shape } = fittedNode(find(working.drawing, targetId), targetId);
+  const numbers = shapeNumbers(shape);
   if (!numbers.length) throw new Error(targetId + " has no numeric path coordinates");
-  if (!option(args, "--indexes") && /[Aa]/.test(shape.d))
+  if (!option(args, "--indexes") && shape.kind === "path" && /[Aa]/.test(shape.d))
     throw new Error("fit-path needs --indexes for an arc path so its flags stay fixed");
   const selected = selectedPathNumbers(args, numbers.length);
   const start = selected.map((index) => numbers[index]);
@@ -910,12 +930,13 @@ async function fitPathDrawing(args: string[]) {
 
   async function evaluate(vector: readonly number[]) {
     const trial = clone(working);
-    const trialShape = pathNode(find(trial.drawing, targetId), targetId);
+    const node = fittedNode(find(trial.drawing, targetId), targetId);
     const fitted = [...numbers];
     selected.forEach((index, position) => {
       fitted[index] = vector[position];
     });
-    (trialShape as { d: string }).d = replacePathNumbers(trialShape.d, fitted);
+    node.shape = withShapeNumbers(node.shape, fitted);
+    if (hasNegativeWidth(node.shape)) return Infinity;
     const result = await renderPixels(drawingSvg(id, trial), background);
     return rgbError(originalPixels, result);
   }
@@ -935,8 +956,8 @@ async function fitPathDrawing(args: string[]) {
   });
 
   await mutate(file, (data) => {
-    const node = pathNode(find(data.drawing, targetId), targetId);
-    (node as { d: string }).d = replacePathNumbers(node.d, fitted);
+    const node = fittedNode(find(data.drawing, targetId), targetId);
+    node.shape = withShapeNumbers(node.shape, fitted);
   });
   console.log(
     `fitted path ${targetId} · RGB error ${fit.initialScore.toFixed(2)} -> ${finalScore.toFixed(2)}`,
