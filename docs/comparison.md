@@ -199,6 +199,16 @@ reference more closely than `trace-shape`. It refuses a reference with a second
 ink and a drawing with a tile. Names are lost, so keep a drawing with named
 parts and fit those parts instead.
 
+```sh
+bun run edit fit-paint 10-40 out/editor/10-40.json
+```
+
+`fit-paint` solves the color slots instead of the shapes. It renders each
+paint node alone, gives every pixel to its topmost node, and solves each
+palette color and gradient stop from the original by least squares. Nodes that
+share a paint keep sharing it. It reports the flat-area colour error before
+and after.
+
 `publish` writes the scene to the compressed library and refreshes its gallery
 proof. It compacts the palette to the colors still used and rewrites the color
 indexes in the working copy and master. Files under `out/` are working copies;
@@ -249,11 +259,21 @@ audit also reports the distance that 95% of the edges stay within, saved as
 to `out/shape-audit.json`; use `--out` for a different path.
 
 A clear edge may match a fainter one, so a lower contrast does not count as a
-wrong shape. An edge that is faint in both pictures is not measured. The sheet
-behind a tile and the outer rim of the canvas are left out, because crops do not
-frame every tile alike. When a blurred or pale reference has too few clear
-edges, the audit uses its softer edges instead. A reference without enough of
-those either is listed at the end instead of ranked; review it by eye.
+wrong shape. Edges too faint to be clear are still checked: `soft` is the mean
+distance those faint edges sit from any edge in the other picture, so a blurred
+feature that is missing entirely stands out even though it never forms a clear
+edge. An edge that is faint in both pictures does not affect `gap` or `far`,
+but it does affect `soft`. The sheet behind a tile and the outer rim of the
+canvas are left out, because crops do not frame every tile alike. When a
+blurred or pale reference has too few clear edges, the audit uses its softer
+edges instead. A reference without enough of those either is listed at the end
+instead of ranked; review it by eye.
+
+Colour is measured separately, away from every edge: `colour` is the mean
+absolute RGB error over pixels at least a few pixels from any edge in either
+picture, followed by the error 95% of them stay within. Antialiasing and a
+slightly misplaced edge cannot leak into it, while the inside of a wrong or
+missing part still counts.
 
 The gap measures distance, not cause. A highlight or bevel that the drawing
 leaves out raises it as much as a wrong curve does. To see which one it is, open
@@ -261,11 +281,12 @@ the drawing in the gallery or run `bun run edit compare`, which prints the same
 gap and writes an outline picture. Red edges are missing from the drawing, blue
 edges are extra and dark edges agree.
 
-`library/outline-limits.json` holds the largest `gap` and `far` each drawing may
-have, and the tests check every drawing against both. `publish` lowers a limit
-when a drawing improves and refuses one that is over either limit. After a change
-that does not go through `publish`, run `bun run shape-audit --tighten`. A `null`
-limit marks a drawing with too few clear edges to measure.
+`library/outline-limits.json` holds the largest `gap`, `far`, `soft` and
+`colour` each drawing may have, and the tests check every drawing against them.
+`publish` lowers a limit when a drawing improves and refuses one that is over
+any limit. After a change that does not go through `publish`, run
+`bun run shape-audit --tighten`. A `null` limit marks a drawing with too little
+to measure in that lane.
 
 A test compares the limits with the last commit and lets one rise only when that
 drawing's reference changed too. To replace a badly cut reference, pass the new

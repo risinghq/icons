@@ -23,6 +23,7 @@ import {
   type Region,
 } from "./compare";
 import { fitOutline } from "./fit-outline";
+import { fitPaint } from "./fit-paint";
 import { traceFlat } from "./flat-trace";
 import { traceInk, traceMask } from "./ink-trace";
 import { outlinePicture } from "./outline";
@@ -100,6 +101,11 @@ function indexedInk(data: Scene, ink: string) {
 
 function indexedPaint(data: Scene, paint: Paint): Paint {
   if (typeof paint === "string") return indexedInk(data, paint);
+  if ("colors" in paint)
+    return {
+      ...paint,
+      colors: paint.colors.map((ink) => indexedInk(data, ink)) as unknown as typeof paint.colors,
+    };
   return {
     ...paint,
     stops: paint.stops.map(([stop, ink]) => [stop, indexedInk(data, ink)] as [number, string]),
@@ -139,6 +145,8 @@ function inkText(ink: string, palette: readonly string[]) {
 
 function paintText(paint: Paint, palette: readonly string[]) {
   if (typeof paint === "string") return inkText(paint, palette);
+  if ("colors" in paint)
+    return "corners " + paint.colors.map((ink) => inkText(ink, palette)).join(" ");
   return (
     paint.kind +
     " gradient " +
@@ -243,8 +251,10 @@ function parseValue(text: string): unknown {
 
 function indexedPaintValue(data: Scene, value: unknown): unknown {
   if (typeof value === "string") return indexedInk(data, value);
-  if (typeof value !== "object" || value === null || !("stops" in value)) return value;
-  if (!Array.isArray(value.stops)) return value;
+  if (typeof value !== "object" || value === null) return value;
+  if ("colors" in value && Array.isArray(value.colors))
+    return { ...value, colors: value.colors.map((ink) => indexedInk(data, String(ink))) };
+  if (!("stops" in value) || !Array.isArray(value.stops)) return value;
   return {
     ...value,
     stops: value.stops.map((stop) =>
@@ -1157,6 +1167,21 @@ async function fitOutlineDrawing(args: string[]) {
   console.log(`fitted ${id} · outline score ${score} · ${fit.tries} tries`);
 }
 
+async function fitPaintDrawing(args: string[]) {
+  const [id, file] = args;
+  if (!isDrawingId(id) || !file) throw new Error("fit-paint needs a reference drawing id and file");
+  const panel = await referencePanel(id);
+  const fit = await fitPaint(id, await readScene(file), panel);
+  await mutate(file, (data) => {
+    data.palette = fit.scene.palette;
+    (data as { drawing: Drawing }).drawing = fit.scene.drawing;
+  });
+  const flat = (color: number | null) => (color === null ? "unmeasured" : color.toFixed(2));
+  console.log(
+    `painted ${id} · ${fit.painted} slots · flat colour ${flat(fit.before.color)} -> ${flat(fit.after.color)} · RGB error ${fit.before.rgb.toFixed(2)} -> ${fit.after.rgb.toFixed(2)}`,
+  );
+}
+
 async function traceShapeDrawing(args: string[]) {
   const [id, file, targetId] = args;
   if (!isDrawingId(id) || !file || !targetId)
@@ -1315,8 +1340,9 @@ async function publishDrawing(args: string[]) {
   if (recut) delete limits[id];
   const outline = await drawingOutline(reference, svg, background, data.tile);
   if (isOverLimit(outline, limits[id])) {
-    const distances = ({ gap, far }: OutlineDistances) =>
-      `gap ${gap?.toFixed(3) ?? "unmeasured"}, 95% within ${far?.toFixed(3) ?? "unmeasured"}`;
+    const distances = ({ gap, far, soft, color }: OutlineDistances) =>
+      `gap ${gap?.toFixed(3) ?? "unmeasured"}, 95% within ${far?.toFixed(3) ?? "unmeasured"}, ` +
+      `soft ${soft?.toFixed(2) ?? "unmeasured"}, colour ${color?.mean != null && color?.far != null ? color.mean.toFixed(1) + "/" + color.far.toFixed(1) : "unmeasured"}`;
     throw new Error(
       `${id} has an outline (${distances(outline)}) over its limit (${distances(limits[id])}); improve the shape before publishing`,
     );
@@ -1346,6 +1372,7 @@ function usage() {
   bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--region x,y,width,height] [--rounds n]
   bun src/editor.ts fit-path <id> <file> <node> [--hole index] [--indexes n,n] [--region x,y,width,height] [--step n] [--rounds n]
   bun src/editor.ts fit-outline <id> <file> [--tries n]
+  bun src/editor.ts fit-paint <id> <file>
   bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units]
   bun src/editor.ts trace-flat <id> <file> [--within units]
   bun src/editor.ts reorder <file> <node> <index>
@@ -1373,6 +1400,7 @@ try {
   else if (command === "fit") await fitDrawing(args);
   else if (command === "fit-path") await fitPathDrawing(args);
   else if (command === "fit-outline") await fitOutlineDrawing(args);
+  else if (command === "fit-paint") await fitPaintDrawing(args);
   else if (command === "trace-shape") await traceShapeDrawing(args);
   else if (command === "trace-flat") await traceFlatDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);

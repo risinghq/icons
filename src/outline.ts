@@ -20,6 +20,11 @@ const farthestUnits = 20;
 const farShare = 0.95;
 const unitsPerPixel = 100 / size;
 
+// Colour is judged where neither picture has an edge nearby, so antialiasing
+// and edge placement do not leak into the score.
+const colorStep = 40;
+const colorMargin = 4;
+
 export type Picture = {
   rgb: ArrayLike<number>;
   // Nonzero where the tile covers the canvas. Absent for a mark without a tile.
@@ -34,6 +39,14 @@ export type OutlineMatch = {
   // The distance 95% of the clear edges stay within. One misplaced part raises
   // it, where a mean over the whole outline hides that part.
   far: number | null;
+  // Mean distance for edges too faint to be clear, in both directions. A
+  // blurred feature still draws a faint edge when present and none when
+  // missing, which a clear-edge-only audit cannot see. Null when there are
+  // too few faint edges to judge.
+  soft: number | null;
+  // Mean colour error over pixels away from every edge, and the error 95% of
+  // them stay within, on a 0-255 scale. Null when no flat area is measured.
+  color: { mean: number; far: number } | null;
   reference: Uint8Array;
   render: Uint8Array;
 };
@@ -137,6 +150,34 @@ function hasEnoughEdges(mask: Uint8Array) {
   return mask.reduce((total, edge) => total + edge, 0) >= fewestEdgePixels;
 }
 
+function softEdges(mask: Uint8Array, clear: Uint8Array) {
+  const soft = new Uint8Array(mask.length);
+  for (let pixel = 0; pixel < mask.length; pixel++)
+    if (mask[pixel] && !clear[pixel]) soft[pixel] = 1;
+  return soft;
+}
+
+function flatArea({ step }: Gradient, area: Uint8Array) {
+  const near = Uint8Array.from(step, (strength) => Number(strength > colorStep));
+  const field = distanceField(near);
+  return Uint8Array.from(field, (distance, pixel) =>
+    Number(distance >= colorMargin && !!area[pixel]),
+  );
+}
+
+function colorDistances(original: ArrayLike<number>, drawn: ArrayLike<number>, inside: Uint8Array) {
+  const errors: number[] = [];
+  for (let pixel = 0; pixel < inside.length; pixel++) {
+    if (!inside[pixel]) continue;
+    let error = 0;
+    for (let channel = 0; channel < 3; channel++)
+      error += Math.abs(original[pixel * 3 + channel] - drawn[pixel * 3 + channel]);
+    errors.push(error / 3);
+  }
+  errors.sort((a, b) => a - b);
+  return errors;
+}
+
 export function outlineMatch(referenceRgb: ArrayLike<number>, drawing: Picture): OutlineMatch {
   const area = comparedArea(referenceRgb, drawing.tile);
   const before = gradient(referenceRgb);
@@ -148,17 +189,38 @@ export function outlineMatch(referenceRgb: ArrayLike<number>, drawing: Picture):
   const render = edges(after, area, step);
 
   const faintStep = step * faintShare;
-  const missingDistances = edgeDistances(reference, edges(after, area, faintStep));
-  const extraDistances = edgeDistances(render, edges(before, area, faintStep));
+  const faintReference = edges(before, area, faintStep);
+  const faintRender = edges(after, area, faintStep);
+  const missingDistances = edgeDistances(reference, faintRender);
+  const extraDistances = edgeDistances(render, faintReference);
   const missing = mean(missingDistances);
   const extra = mean(extraDistances);
+
+  const softReference = softEdges(faintReference, reference);
+  const softRender = softEdges(faintRender, render);
+  const soft =
+    softReference.reduce((total, edge) => total + edge, 0) +
+      softRender.reduce((total, edge) => total + edge, 0) >=
+    fewestEdgePixels
+      ? Math.max(
+          mean(edgeDistances(softReference, faintRender)),
+          mean(edgeDistances(softRender, faintReference)),
+        )
+      : null;
+
+  const flatBefore = flatArea(before, area);
+  const flatAfter = flatArea(after, area);
+  for (let pixel = 0; pixel < flatBefore.length; pixel++)
+    if (!flatAfter[pixel]) flatBefore[pixel] = 0;
+  const colorDist = colorDistances(referenceRgb, drawing.rgb, flatBefore);
+  const color = colorDist.length ? { mean: mean(colorDist), far: farDistance(colorDist) } : null;
 
   const measurable = hasEnoughEdges(reference);
   const gap = measurable ? Math.max(missing, extra) : null;
   const far = measurable
     ? Math.max(farDistance(missingDistances), farDistance(extraDistances))
     : null;
-  return { gap, far, missing, extra, reference, render };
+  return { gap, far, missing, extra, soft, color, reference, render };
 }
 
 // Red is missing from the drawing, blue is extra in it, and dark is shared.

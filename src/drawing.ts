@@ -5,6 +5,9 @@ type Stop = readonly [number, string];
 type Gradient = Readonly<
   | { kind: "linear"; stops: readonly Stop[] }
   | { kind: "radial"; center: Point; radius: number; stops: readonly Stop[] }
+  // Blends four colours across the shape's bounds: [top-left, top-right,
+  // bottom-left, bottom-right].
+  | { kind: "corners"; colors: readonly [string, string, string, string] }
 >;
 export type Paint = string | Gradient;
 
@@ -78,6 +81,12 @@ export const glow = (center: Point, radius: number, ...stops: Stop[]): Gradient 
   radius,
   stops,
 });
+export const corners = (
+  topLeft: string,
+  topRight: string,
+  bottomLeft: string,
+  bottomRight: string,
+): Paint => ({ kind: "corners", colors: [topLeft, topRight, bottomLeft, bottomRight] });
 export const fill = (shape: Shape, paint: Paint): Drawing => ({ kind: "paint", shape, paint });
 export const stroke = (shape: Shape, paint: Paint, line: Stroke): Drawing => ({
   kind: "paint",

@@ -20,6 +20,7 @@ const kinds: Record<string, Fields> = {
   rect: { required: ["x", "y", "width", "height", "rx"] },
   linear: { required: ["stops"] },
   radial: { required: ["center", "radius", "stops"] },
+  corners: { required: ["colors"] },
 };
 
 const settings: Record<string, Fields> = {

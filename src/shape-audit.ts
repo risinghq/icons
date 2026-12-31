@@ -10,7 +10,10 @@ import { proofSheets } from "./proof-store";
 import { renderIcon } from "./svg";
 
 type Entry = { id: string; master: Layers; proof: string };
-type AuditRow = { id: string } & Pick<OutlineMatch, "gap" | "far" | "missing" | "extra">;
+type AuditRow = { id: string } & Pick<
+  OutlineMatch,
+  "gap" | "far" | "missing" | "extra" | "soft" | "color"
+>;
 
 function option(args: string[], name: string) {
   const index = args.indexOf(name);
@@ -44,8 +47,8 @@ async function auditEntry({ id, master, proof }: Entry): Promise<AuditRow> {
   const { reference, background } = await proofReference(proof);
   const svg = renderIcon(id, () => artwork(master), 1024);
   const match = await drawingOutline(reference, svg, background, master.tile);
-  const { gap, far, missing, extra } = match;
-  return { id, gap, far, missing, extra };
+  const { gap, far, missing, extra, soft, color } = match;
+  return { id, gap, far, missing, extra, soft, color };
 }
 
 export async function auditLibrary(selected?: string[]) {
@@ -60,9 +63,11 @@ async function tightenLimits(rows: AuditRow[]) {
   await saveLimits(limits);
 }
 
-function rowText({ id, gap, far, missing, extra }: AuditRow) {
+function rowText({ id, gap, far, missing, extra, soft, color }: AuditRow) {
   const means = `missing ${missing.toFixed(2)} · extra ${extra.toFixed(2)}`;
-  return `${far!.toFixed(2)} ${id} · gap ${gap!.toFixed(2)} · ${means}`;
+  const faint = soft === null ? "unmeasured" : soft.toFixed(2);
+  const paint = color ? `${color.mean.toFixed(1)}/${color.far.toFixed(1)}` : "unmeasured";
+  return `${far!.toFixed(2)} ${id} · gap ${gap!.toFixed(2)} · ${means} · soft ${faint} · colour ${paint}`;
 }
 
 async function main() {

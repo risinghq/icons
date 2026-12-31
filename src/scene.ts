@@ -11,7 +11,12 @@ function recolor(node: Drawing, color: (value: string) => string): Drawing {
       const mapped: Paint =
         typeof paint === "string"
           ? color(paint)
-          : { ...paint, stops: paint.stops.map(([level, ink]) => [level, color(ink)]) };
+          : "colors" in paint
+            ? {
+                ...paint,
+                colors: paint.colors.map(color) as unknown as typeof paint.colors,
+              }
+            : { ...paint, stops: paint.stops.map(([level, ink]) => [level, color(ink)]) };
       return { ...node, paint: mapped };
     }
     case "shadow":

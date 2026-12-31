@@ -48,7 +48,7 @@ function transform({
   return `translate(${finite("translate.x", x + cx)} ${finite("translate.y", y + cy)}) rotate(${angle}) scale(${sx} ${sy}) translate(${-cx} ${-cy})`;
 }
 
-function gradient(paint: Exclude<Paint, string>, id: string) {
+function gradient(paint: Exclude<Paint, string | { kind: "corners" }>, id: string) {
   if (paint.stops.length < 2) throw new Error("gradient requires two or more stops");
   let previous = 0;
   const stops = paint.stops
@@ -107,6 +107,8 @@ class Document {
   }
 
   private painted({ shape, paint, line }: NodeOf<"paint">) {
+    if (typeof paint !== "string" && paint.kind === "corners")
+      return this.cornered(shape, paint, line);
     const ink =
       typeof paint === "string"
         ? attribute(paint)
@@ -115,6 +117,39 @@ class Document {
     return geometry(
       shape,
       `fill="none" stroke="${ink}" stroke-width="${finite("stroke.width", line.width)}" stroke-linejoin="${line.join ?? "miter"}" stroke-linecap="${line.cap ?? "butt"}"`,
+    );
+  }
+
+  // A four-colour blend painted as the top-row gradient, with the bottom-row
+  // gradient laid over it through a vertical alpha fade of the same shape.
+  private cornered(
+    shape: Shape,
+    paint: Extract<Paint, { kind: "corners" }>,
+    line?: NodeOf<"paint">["line"],
+  ) {
+    const [tl, tr, bl, br] = paint.colors;
+    const stop = (offset: number, color: string) =>
+      `<stop offset="${offset}" stop-color="${attribute(color)}"/>`;
+    const top = this.define(
+      paint.colors,
+      (id) =>
+        `<linearGradient id="${id}" x2="1" y2="0">${stop(0, tl)}${stop(1, tr)}</linearGradient>`,
+    );
+    const veil = this.define(
+      paint,
+      (id) =>
+        `<linearGradient id="${id}b" x2="1" y2="0">${stop(0, bl)}${stop(1, br)}</linearGradient>` +
+        `<linearGradient id="${id}f" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>` +
+        `<mask id="${id}" maskUnits="userSpaceOnUse" x="-200" y="-200" width="500" height="500">${geometry(shape, `fill="url(#${id}f)"`)}</mask>`,
+    );
+    const veilId = veil.slice(5, -1);
+    const style = (ink: string) =>
+      line
+        ? `fill="none" stroke="${ink}" stroke-width="${finite("stroke.width", line.width)}" stroke-linejoin="${line.join ?? "miter"}" stroke-linecap="${line.cap ?? "butt"}"`
+        : `fill="${ink}"`;
+    return (
+      geometry(shape, style(top)) +
+      `<g mask="${veil}">${geometry(shape, style(`url(#${veilId}b)`))}</g>`
     );
   }
 

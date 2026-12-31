@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import { Resvg } from "@resvg/resvg-js";
 import {
   blob,
+  corners,
   cutout,
   ellipse,
   fill,
@@ -57,6 +58,21 @@ test("a transformed cutout removes alpha on both layers", () => {
   expect(pixel(55, 30)[3]).toBe(0);
   expect(pixel(70, 30)).toEqual([0, 0, 255, 255]);
   expect(pixel(80, 30)).toEqual([255, 0, 0, 255]);
+});
+
+test("a corners paint blends its four colours across the shape", () => {
+  const blend = icon(() =>
+    fill(rect(0, 0, 100, 100), corners("#000000", "#ff0000", "#00ff00", "#0000ff")),
+  );
+  const pixel = sample(renderIcon("blend", blend, 100));
+  const [r, g, b] = [0, 1, 2];
+  expect(Math.max(...pixel(4, 4).slice(0, 3))).toBeLessThan(15);
+  expect(pixel(95, 4)[r]).toBeGreaterThan(200);
+  expect(pixel(4, 95)[g]).toBeGreaterThan(200);
+  expect(pixel(95, 95)[b]).toBeGreaterThan(200);
+  pixel(50, 50)
+    .slice(0, 3)
+    .forEach((channel) => expect(Math.abs(channel - 64)).toBeLessThan(12));
 });
 
 test("a taper narrows along its centerline and rounds both ends", () => {
