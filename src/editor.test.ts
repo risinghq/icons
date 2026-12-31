@@ -575,6 +575,65 @@ test("trace-shape copies a reference ink contour and reports connected component
   }
 });
 
+test("trace-flat rebuilds a one-ink reference and refuses a second ink", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-trace-flat-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+
+    const misplaced = {
+      model: "scene",
+      tile: false,
+      palette: ["#ffffff"],
+      drawing: {
+        kind: "paint",
+        shape: { kind: "rect", x: 5, y: 5, width: 20, height: 20, rx: 0 },
+        paint: "0",
+      },
+    };
+    const masters = { "95-1": misplaced, "95-2": misplaced };
+    writeFileSync(join(library, "95.json.gz"), gzipSync(JSON.stringify(masters)));
+
+    const proof = async (extra: string) => {
+      const source = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100"/><path d="M20 30H80V70H20Z" fill="#fff"/><circle cx="50" cy="50" r="12"/>${extra}</svg>`;
+      const png = await sharp(Buffer.from(source)).png().toBuffer();
+      return "data:image/png;base64," + png.toString("base64");
+    };
+    const references = {
+      "95-1": await proof(""),
+      "95-2": await proof('<circle cx="50" cy="85" r="8" fill="#f00"/>'),
+    };
+    writeFileSync(join(proofs, "95.json.gz"), gzipSync(JSON.stringify(references)));
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "95-1", file).exitCode).toBe(0);
+    const traced = run(cwd, env, "trace-flat", "95-1", file);
+    expect(traced.exitCode, traced.stderr.toString()).toBe(0);
+
+    const compared = run(cwd, env, "compare", "95-1", file);
+    const gap = matched(/outline gap (\d+\.\d\d) units/, compared.stdout.toString());
+    expect(Number(gap[1])).toBeLessThan(0.3);
+    const { drawing } = JSON.parse(readFileSync(file, "utf8"));
+    expect(drawing.children).toHaveLength(1);
+    expect(drawing.children[0].kind).toBe("cutout");
+    expect(drawing.children[0].child.shape.d.match(/[LC]/g)).toHaveLength(4);
+    expect(drawing.children[0].holes[0].kind).toBe("ellipse");
+
+    const other = join(cwd, "other.json");
+    expect(run(cwd, env, "open", "95-2", other).exitCode).toBe(0);
+    const before = readFileSync(other, "utf8");
+    const refused = run(cwd, env, "trace-flat", "95-2", other);
+    expect(refused.exitCode).toBe(1);
+    expect(refused.stderr.toString()).toContain("more than one ink");
+    expect(readFileSync(other, "utf8")).toBe(before);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});
+
 test("trace-shape replaces uniform cutout and group subtrees", async () => {
   const cwd = mkdtempSync(join(tmpdir(), "icon-editor-trace-subtree-"));
   try {

@@ -4,6 +4,8 @@ import type { Point } from "./drawing";
 // bend of a small round tip.
 const cornerArm = 2.2;
 const cornerTurn = Math.PI / 3.6;
+const cornerSharpness = 0.8;
+const bluntReach = 0.9;
 const tangentArm = 1.6;
 const knotSpacing = 1;
 
@@ -33,11 +35,18 @@ function armEnd(loop: Point[], from: number, step: 1 | -1, arm: number, corners?
   return loop[at];
 }
 
-function findCorners(loop: Point[]) {
-  const turns = loop.map((point, index) => {
-    const before = direction(armEnd(loop, index, -1, cornerArm), point);
-    const after = direction(point, armEnd(loop, index, 1, cornerArm));
-    return Math.acos(Math.max(-1, Math.min(1, dot(before, after))));
+function turnAt(loop: Point[], index: number, arm: number) {
+  const before = direction(armEnd(loop, index, -1, arm), loop[index]);
+  const after = direction(loop[index], armEnd(loop, index, 1, arm));
+  return Math.acos(Math.max(-1, Math.min(1, dot(before, after))));
+}
+
+// A corner makes its whole turn at one point. A round stroke end spreads it, so
+// half the arm sees half the turn.
+function findCorners(loop: Point[], sharpShare: number) {
+  const turns = loop.map((_, index) => {
+    const turn = turnAt(loop, index, cornerArm);
+    return turnAt(loop, index, cornerArm / 2) >= turn * sharpShare ? turn : 0;
   });
 
   const corners = new Set<number>();
@@ -48,6 +57,45 @@ function findCorners(loop: Point[]) {
     if (!taken) corners.add(index);
   }
   return corners;
+}
+
+// The point where the edges on both sides of a corner would meet.
+function edgesMeet(loop: Point[], corner: number): Point | undefined {
+  const nearBefore = armEnd(loop, corner, -1, bluntReach);
+  const nearAfter = armEnd(loop, corner, 1, bluntReach);
+  const before = direction(armEnd(loop, corner, -1, cornerArm), nearBefore);
+  const after = direction(armEnd(loop, corner, 1, cornerArm), nearAfter);
+
+  const cross = before[0] * after[1] - before[1] * after[0];
+  if (Math.abs(cross) < 0.1) return undefined;
+  const gap = add(nearAfter, nearBefore, -1);
+  const along = (gap[0] * after[1] - gap[1] * after[0]) / cross;
+  const meeting = add(nearBefore, before, along);
+  return along > 0 && distance(meeting, loop[corner]) <= bluntReach ? meeting : undefined;
+}
+
+// Pixels blunt a sharp corner. Extending its two edges until they meet restores
+// it, and drops the bent points that would bow the straight side next to it.
+function sharpenCorners(loop: Point[], sharpShare: number) {
+  const corners = findCorners(loop, sharpShare);
+  const meetings = new Map<number, Point>();
+  for (const corner of corners) {
+    const meeting = edgesMeet(loop, corner);
+    if (meeting) meetings.set(corner, meeting);
+  }
+
+  const sharpened: Point[] = [];
+  const sharpenedCorners = new Set<number>();
+  loop.forEach((point, index) => {
+    const isCorner = corners.has(index);
+    const isBlunted = [...meetings.keys()].some(
+      (corner) => distance(loop[corner], point) < bluntReach,
+    );
+    if (isBlunted && !isCorner) return;
+    if (isCorner) sharpenedCorners.add(sharpened.length);
+    sharpened.push(meetings.get(index) ?? point);
+  });
+  return { loop: sharpened, corners: sharpenedCorners };
 }
 
 function findKnots(loop: Point[], corners: Set<number>) {
@@ -142,7 +190,11 @@ function nearerTime(curve: Point[], point: Point, t: number) {
 
 function lineError(points: Point[]) {
   const first = points[0];
-  const along = direction(first, points[points.length - 1]);
+  const last = points[points.length - 1];
+  if (distance(first, last) < 0.01)
+    return Math.max(...points.map((point) => distance(first, point)));
+
+  const along = direction(first, last);
   const offsets = points.map((point) => {
     const offset = add(point, first, -1);
     return Math.abs(offset[0] * along[1] - offset[1] * along[0]);
@@ -223,14 +275,16 @@ function fewestSpans(loop: Point[], knots: Knot[], corners: Set<number>, toleran
   return spans;
 }
 
-function pointText(point: Point) {
-  return point.map((value) => Math.round(value * 100) / 100).join(" ");
-}
-
-export function fitCurves(loop: Point[], tolerance: number) {
-  const corners = findCorners(loop);
+// The lengths above suit a mark that fills the canvas. A letter is fitted at
+// `magnification` times its size, so that they stay shorter than its strokes.
+export function fitCurves(edge: Point[], tolerance: number, magnification = 1) {
+  const magnified = edge.map(([x, y]): Point => [x * magnification, y * magnification]);
+  const sharpShare = magnification === 1 ? cornerSharpness : 0;
+  const { loop, corners } = sharpenCorners(magnified, sharpShare);
   const knots = findKnots(loop, corners);
-  const spans = fewestSpans(loop, knots, corners, tolerance);
+  const spans = fewestSpans(loop, knots, corners, tolerance * magnification);
+  const pointText = (point: Point) =>
+    point.map((value) => Math.round((value / magnification) * 100) / 100).join(" ");
 
   let d = "M" + pointText(loop[knots[0].index % loop.length]);
   for (const { to, span } of spans) {

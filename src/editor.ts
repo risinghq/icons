@@ -21,6 +21,7 @@ import {
   type InkStats,
   type Region,
 } from "./compare";
+import { traceFlat } from "./flat-trace";
 import { traceInk, traceMask } from "./ink-trace";
 import { outlinePicture } from "./outline";
 import { isOverLimit, loadLimits, saveLimits, tightenLimit } from "./outline-limits";
@@ -1179,6 +1180,25 @@ async function traceShapeDrawing(args: string[]) {
   );
 }
 
+async function traceFlatDrawing(args: string[]) {
+  const [id, file] = args;
+  if (!isDrawingId(id) || !file)
+    throw new Error("trace-flat needs a reference drawing id and file");
+  const original = await readScene(file);
+  if (original.tile)
+    throw new Error("trace-flat replaces the whole drawing, so it cannot keep a tile");
+
+  const { reference, background } = await referencePanel(id);
+  const within = Number(option(args, "--within") ?? 0.2);
+  const traced = traceFlat(await pixels(reference, background), within);
+  await mutate(file, (data) => {
+    data.palette = [traced.ink];
+    data.drawing = traced.drawing;
+    identify(data.drawing);
+  });
+  console.log(`traced ${traced.curves} curves in ${traced.ink}`);
+}
+
 async function reorderDrawing(args: string[]) {
   const [file, id, indexText] = args;
   const index = Number(indexText);
@@ -1265,6 +1285,7 @@ function usage() {
   bun src/editor.ts fit <id> <file> <node> [--uniform] [--freeze x,y,scale,angle] [--region x,y,width,height] [--rounds n]
   bun src/editor.ts fit-path <id> <file> <node> [--hole index] [--indexes n,n] [--region x,y,width,height] [--step n] [--rounds n]
   bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units]
+  bun src/editor.ts trace-flat <id> <file> [--within units]
   bun src/editor.ts reorder <file> <node> <index>
   bun src/editor.ts rename <file> <node> <name>
   bun src/editor.ts remove <file> <node>
@@ -1289,6 +1310,7 @@ try {
   else if (command === "fit") await fitDrawing(args);
   else if (command === "fit-path") await fitPathDrawing(args);
   else if (command === "trace-shape") await traceShapeDrawing(args);
+  else if (command === "trace-flat") await traceFlatDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);
   else if (command === "rename") await renameDrawing(args);
   else if (command === "remove") await removeDrawing(args);

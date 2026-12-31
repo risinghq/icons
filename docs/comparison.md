@@ -153,6 +153,20 @@ strongest channel reaches that threshold, independent of hue; choose the
 threshold so the background stays below it. Inspect the proof afterward; tracing copies
 reference raster artifacts as faithfully as it copies the intended contour.
 
+When the whole reference is one ink on a plain ground, such as a white mark or
+a wordmark, rebuild all of it at once:
+
+```sh
+bun run edit trace-flat app4p-8 out/editor/app4p-8.json
+```
+
+`trace-flat` replaces every node in the working scene. Each separate part
+becomes one node, its openings become holes, and a round part becomes an
+ellipse. It places the edge inside each antialiased pixel, so it follows the
+reference more closely than `trace-shape`. It refuses a reference with a second
+ink and a drawing with a tile. Names are lost, so keep a drawing with named
+parts and fit those parts instead.
+
 `publish` writes the scene to the compressed library and refreshes its gallery
 proof. It compacts the palette to the colors still used and rewrites the color
 indexes in the working copy and master. Files under `out/` are working copies;

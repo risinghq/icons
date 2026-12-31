@@ -65,6 +65,17 @@ test("a circle needs few curves and a square keeps its four straight sides", () 
   expect(square.d).toBe("M20 20L80 20L80 80L20 80L20 20Z");
 });
 
+test("a round stroke end stays round", () => {
+  const radius = 2.7;
+  const halfTurn = (centerX: number, start: number) =>
+    Array.from({ length: 20 }, (_, i): Point => {
+      const angle = start + (i / 20) * Math.PI;
+      return [centerX + radius * Math.cos(angle), 50 + radius * Math.sin(angle)];
+    });
+  const stroke = sampled([...halfTurn(70, -Math.PI / 2), ...halfTurn(30, Math.PI / 2)]);
+  expect(farthest(drawnPoints(fitCurves(stroke, 0.2).d), stroke)).toBeLessThan(0.35);
+});
+
 test("a curve stays inside the bounds of a shape with ragged corners", async () => {
   const { reference, background } = await referencePanel("13-3");
   const traced = traceInk(await pixels(reference, background), "#00f3a3", { includeEdges: true });
