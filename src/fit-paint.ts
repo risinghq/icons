@@ -15,14 +15,14 @@ const alphaFloor = 128;
 // An unsampled slot drifts toward its old colour instead of dividing by zero.
 const priorWeight = 2;
 
-function paintNodes(root: Drawing): Drawing[] {
+export function paintNodes(root: Drawing): Drawing[] {
   if (root.kind === "paint") return [root];
   if (root.kind === "group") return root.children.flatMap(paintNodes);
   return paintNodes(root.child);
 }
 
 // The node drawn alone, inside its transforms, clips, masks and blur.
-function isolate(node: Drawing, target: Drawing): Drawing | undefined {
+export function isolate(node: Drawing, target: Drawing): Drawing | undefined {
   if (node === target) return node;
   if (node.kind === "group") {
     const children = node.children
@@ -35,7 +35,7 @@ function isolate(node: Drawing, target: Drawing): Drawing | undefined {
   return child ? { ...node, child } : undefined;
 }
 
-function replacePaint(node: Drawing, target: Drawing, paint: Paint): Drawing {
+export function replacePaint(node: Drawing, target: Drawing, paint: Paint): Drawing {
   if (node === target) return { ...node, paint } as Drawing;
   if (node.kind === "group")
     return { ...node, children: node.children.map((child) => replacePaint(child, target, paint)) };
@@ -43,19 +43,19 @@ function replacePaint(node: Drawing, target: Drawing, paint: Paint): Drawing {
   return { ...node, child: replacePaint(node.child, target, paint) };
 }
 
-function rasterize(id: string, scene: Scene, drawing: Drawing) {
+export function rasterize(id: string, scene: Scene, drawing: Drawing) {
   const svg = renderIcon(id, () => artwork({ ...scene, drawing }), size);
   return new Resvg(svg, { fitTo: { mode: "width", value: size } }).render().pixels;
 }
 
-function alphaMask(rgba: Uint8Array) {
+export function alphaMask(rgba: Uint8Array) {
   const mask = new Uint8Array(size * size);
   for (let pixel = 0; pixel < mask.length; pixel++)
     mask[pixel] = rgba[pixel * 4 + 3] > alphaFloor ? 1 : 0;
   return mask;
 }
 
-function rgbOf(rgba: Uint8Array) {
+export function rgbOf(rgba: Uint8Array) {
   const rgb = Buffer.alloc(size * size * 3);
   for (let pixel = 0; pixel < size * size; pixel++)
     for (let channel = 0; channel < 3; channel++)
@@ -67,7 +67,7 @@ function rgbOf(rgba: Uint8Array) {
 // a linear or radial ramp reads as t, and the two corner mixes read as u then
 // v however the shape is transformed. The probe colors are palette indexes,
 // since a scene accepts nothing else.
-function probePaints(paint: Paint, [dark, light]: [string, string]): Paint[] {
+export function probePaints(paint: Paint, [dark, light]: [string, string]): Paint[] {
   if (typeof paint === "string") return [];
   const ramp = [
     [0, dark],
@@ -81,7 +81,7 @@ function probePaints(paint: Paint, [dark, light]: [string, string]): Paint[] {
   ];
 }
 
-function parameterMap(rgba: Uint8Array) {
+export function parameterMap(rgba: Uint8Array) {
   const map = new Float32Array(size * size);
   for (let pixel = 0; pixel < map.length; pixel++)
     map[pixel] = (rgba[pixel * 4] + rgba[pixel * 4 + 1] + rgba[pixel * 4 + 2]) / (3 * 255);
@@ -93,7 +93,7 @@ function slotCount(paint: Paint) {
   return "colors" in paint ? paint.colors.length : paint.stops.length;
 }
 
-function slotInks(paint: Paint, palette: readonly string[]) {
+export function slotInks(paint: Paint, palette: readonly string[]) {
   const inks =
     typeof paint === "string"
       ? [paint]
@@ -103,7 +103,7 @@ function slotInks(paint: Paint, palette: readonly string[]) {
   return inks.map((ink) => (/^\d+$/.test(ink) ? palette[Number(ink)] : ink));
 }
 
-function stopWeights(offsets: readonly number[], t: number, weights: Float64Array) {
+export function stopWeights(offsets: readonly number[], t: number, weights: Float64Array) {
   weights.fill(0);
   if (t <= offsets[0]) {
     weights[0] = 1;
@@ -121,7 +121,7 @@ function stopWeights(offsets: readonly number[], t: number, weights: Float64Arra
 }
 
 // Nodes that share a paint keep sharing it: one solve colours them all.
-function paintKey(paint: Paint) {
+export function paintKey(paint: Paint) {
   if (typeof paint === "string") return "flat " + paint;
   if ("colors" in paint) return "corners " + paint.colors.join(",");
   return `${paint.kind} ${JSON.stringify(paint.stops)} ${"center" in paint ? JSON.stringify([paint.center, paint.radius]) : ""} ${"angle" in paint ? paint.angle : ""}`;
@@ -165,7 +165,7 @@ function solve(group: Group): [number, number, number][] {
   return solved as [number, number, number][];
 }
 
-function hexOf([r, g, b]: [number, number, number]) {
+export function hexOf([r, g, b]: [number, number, number]) {
   const byte = (value: number) =>
     Math.max(0, Math.min(255, Math.round(value)))
       .toString(16)
