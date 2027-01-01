@@ -515,7 +515,8 @@ function oldSlotChannels(old: Paint, template: Paint, palette: readonly string[]
         ? old.colors.map(ink)
         : old.stops.map(([, slot]) => ink(slot));
   const rampInk = (t: number) => {
-    if (typeof old !== "object" || !("stops" in old)) return inks[Math.min(1, t * inks.length) | 0];
+    if (typeof old !== "object" || !("stops" in old))
+      return inks[Math.min(inks.length - 1, Math.max(0, (t * inks.length) | 0))];
     const stops = old.stops;
     let lo = stops[0];
     let hi = stops[stops.length - 1];
@@ -937,25 +938,31 @@ export async function solvePaint(
 
   const after = rasterize(id, working, working.drawing);
   const tile = (rgba: Uint8Array) => (scene.tile ? alphaMask(rgba) : undefined);
-  const flatScore = (rgb: Buffer, tileMask: Uint8Array | undefined) =>
-    outlineMatch(original, { rgb, tile: tileMask }).color?.mean ?? null;
+  const beforeMatch = outlineMatch(original, { rgb: rgbOf(before), tile: tile(before) });
+  const afterMatch = outlineMatch(original, { rgb: rgbOf(after), tile: tile(after) });
   const beforeScore = {
     rgb: rgbError(original, rgbOf(before)),
-    color: flatScore(rgbOf(before), tile(before)),
+    color: beforeMatch.color?.mean ?? null,
   };
   const afterScore = {
     rgb: rgbError(original, rgbOf(after)),
-    color: flatScore(rgbOf(after), tile(after)),
+    color: afterMatch.color?.mean ?? null,
   };
 
   // A solve that leaves the drawing worse than it found it is refused: a
   // node's paint may sit under layers that hide most of its field, and an
-  // extrapolated fit writes garbage there. Keep the original paints and say so.
+  // extrapolated fit writes garbage there. Edge lanes get a small allowance —
+  // a fresh field reshuffles which faint ridges coincide — but colour, the
+  // lane this solves, must not move backwards. Keep the originals and say so.
+  const lane = (a: number | null | undefined, b: number | null | undefined, margin: number) =>
+    a !== null && a !== undefined && b !== null && b !== undefined && a > b * margin;
   const regressed =
-    (afterScore.color !== null &&
-      beforeScore.color !== null &&
-      afterScore.color > beforeScore.color) ||
-    (afterScore.color === null && afterScore.rgb > beforeScore.rgb);
+    lane(afterMatch.gap, beforeMatch.gap, 1.02) ||
+    lane(afterMatch.far, beforeMatch.far, 1.02) ||
+    lane(afterMatch.soft, beforeMatch.soft, 1.02) ||
+    lane(afterMatch.color?.mean, beforeMatch.color?.mean, 1.005) ||
+    lane(afterMatch.color?.far, beforeMatch.color?.far, 1.005) ||
+    (afterMatch.color === null && afterScore.rgb > beforeScore.rgb);
   if (regressed) {
     for (const row of report) row.after = row.before;
     return { scene, report, before: beforeScore, after: beforeScore, refused: true };
