@@ -7,6 +7,7 @@ export default defineConfig({
     workersDev: false,
     compatibilityDate: "2026-11-01",
     entrypoint: "src/worker.ts",
+    observability: { enabled: true, redactQueryString: true, issues: { enabled: true } },
     assets: { runWorkerFirst: true, htmlHandling: "none" },
     env: {
       ASSETS: bindings.assets(),
