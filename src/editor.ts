@@ -1204,7 +1204,8 @@ async function solvePaintDrawing(args: string[]) {
     );
   const flat = (color: number | null) => (color === null ? "unmeasured" : color.toFixed(2));
   console.log(
-    `solved ${id} · ${fit.report.length} paints · flat colour ${flat(fit.before.color)} -> ${flat(fit.after.color)} · RGB error ${fit.before.rgb.toFixed(2)} -> ${fit.after.rgb.toFixed(2)}`,
+    `solved ${id} · ${fit.report.length} paints · flat colour ${flat(fit.before.color)} -> ${flat(fit.after.color)} · RGB error ${fit.before.rgb.toFixed(2)} -> ${fit.after.rgb.toFixed(2)}` +
+      (fit.refused ? " · refused, kept original" : ""),
   );
 }
 

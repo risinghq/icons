@@ -503,6 +503,44 @@ function hexChannels(ink: string): Channels {
   return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : [0, 0, 0];
 }
 
+// The colour a node's old paint carried at each of the new paint's slots —
+// ramps read the old ramp at the new stop's offset, so a resampled gradient's
+// unsampled slots stay near the old ramp rather than drifting.
+function oldSlotChannels(old: Paint, template: Paint, palette: readonly string[]) {
+  const ink = (slot: string) => hexChannels(palette[Number(slot)] ?? slot);
+  const inks =
+    typeof old === "string"
+      ? [ink(old)]
+      : "colors" in old
+        ? old.colors.map(ink)
+        : old.stops.map(([, slot]) => ink(slot));
+  const rampInk = (t: number) => {
+    if (typeof old !== "object" || !("stops" in old)) return inks[Math.min(1, t * inks.length) | 0];
+    const stops = old.stops;
+    let lo = stops[0];
+    let hi = stops[stops.length - 1];
+    for (let s = 0; s + 1 < stops.length; s++)
+      if (t >= stops[s][0] && t <= stops[s + 1][0]) {
+        lo = stops[s];
+        hi = stops[s + 1];
+        break;
+      }
+    const span = hi[0] - lo[0];
+    const f = span > 0 ? (t - lo[0]) / span : 0;
+    const a = inks[stops.indexOf(lo)];
+    const b = inks[stops.indexOf(hi)];
+    return [
+      a[0] + (b[0] - a[0]) * f,
+      a[1] + (b[1] - a[1]) * f,
+      a[2] + (b[2] - a[2]) * f,
+    ] as Channels;
+  };
+
+  if (typeof template === "string") return [inks[0]];
+  if ("colors" in template) return [0, 1, 2, 3].map((at) => inks[Math.min(at, inks.length - 1)]);
+  return template.stops.map(([offset]) => rampInk(offset));
+}
+
 export type SolvedNode = {
   node: Drawing;
   before: string;
@@ -636,6 +674,18 @@ export async function solvePaint(
 
   for (const [at, node] of nodes.entries()) {
     if (node.kind !== "paint") continue;
+    // Stroked shapes are partial-alpha almost everywhere — the un-blend divides
+    // by alpha and blows up, so there is no stable field to fit.
+    if (node.line) {
+      report.push({
+        node,
+        before: paintKey(node.paint),
+        after: "skipped: stroke nodes have no stable field to fit",
+        rmse: NaN,
+        flatRmse: NaN,
+      });
+      continue;
+    }
     const { u, v } = maps[at];
 
     const idx: number[] = [];
@@ -796,7 +846,8 @@ export async function solvePaint(
   const diagonals = Array.from({ length: unknowns }, (_, j) => matrix[j * unknowns + j])
     .filter((d) => d > 0)
     .sort((a, b) => a - b);
-  const smooth = (diagonals[Math.floor(diagonals.length / 2)] || 1) * 0.08;
+  const median = diagonals[Math.floor(diagonals.length / 2)] || 1;
+  const smooth = median * 0.08;
   for (const [at, spec] of specs.entries())
     if (spec && spec.slots > 1 && typeof spec.template === "object" && !("colors" in spec.template))
       for (let s = 0; s + 1 < spec.slots; s++) {
@@ -808,6 +859,18 @@ export async function solvePaint(
         matrix[l * unknowns + j] -= smooth;
       }
 
+  // A slot the composite never exposes stays at the node's own old colour
+  // there — the prior pulls toward that target, not zero, and scales with the
+  // system's diagonal like the stop smoothing.
+  const prior = median * 0.5;
+  const priorTarget = new Float64Array(unknowns * 3);
+  for (const [at, spec] of specs.entries()) {
+    if (!spec || nodes[at].kind !== "paint") continue;
+    oldSlotChannels(nodes[at].paint as Paint, spec.template, palette).forEach((channels, slot) =>
+      priorTarget.set(channels, (bases[at] + slot) * 3),
+    );
+  }
+
   // Gaussian elimination on the joint system.
   const colours: Channels[] = Array.from({ length: unknowns }, () => [0, 0, 0]);
   for (let channel = 0; channel < 3; channel++) {
@@ -815,7 +878,10 @@ export async function solvePaint(
       ...matrix.subarray(j * unknowns, (j + 1) * unknowns),
       totals[channel][j],
     ]);
-    for (let j = 0; j < unknowns; j++) a[j][j] += priorWeight;
+    for (let j = 0; j < unknowns; j++) {
+      a[j][j] += prior;
+      a[j][unknowns] += prior * priorTarget[j * 3 + channel];
+    }
 
     for (let column = 0; column < unknowns; column++) {
       let pivot = column;
@@ -873,16 +939,26 @@ export async function solvePaint(
   const tile = (rgba: Uint8Array) => (scene.tile ? alphaMask(rgba) : undefined);
   const flatScore = (rgb: Buffer, tileMask: Uint8Array | undefined) =>
     outlineMatch(original, { rgb, tile: tileMask }).color?.mean ?? null;
-  return {
-    scene: working,
-    report,
-    before: {
-      rgb: rgbError(original, rgbOf(before)),
-      color: flatScore(rgbOf(before), tile(before)),
-    },
-    after: {
-      rgb: rgbError(original, rgbOf(after)),
-      color: flatScore(rgbOf(after), tile(after)),
-    },
+  const beforeScore = {
+    rgb: rgbError(original, rgbOf(before)),
+    color: flatScore(rgbOf(before), tile(before)),
   };
+  const afterScore = {
+    rgb: rgbError(original, rgbOf(after)),
+    color: flatScore(rgbOf(after), tile(after)),
+  };
+
+  // A solve that leaves the drawing worse than it found it is refused: a
+  // node's paint may sit under layers that hide most of its field, and an
+  // extrapolated fit writes garbage there. Keep the original paints and say so.
+  const regressed =
+    (afterScore.color !== null &&
+      beforeScore.color !== null &&
+      afterScore.color > beforeScore.color) ||
+    (afterScore.color === null && afterScore.rgb > beforeScore.rgb);
+  if (regressed) {
+    for (const row of report) row.after = row.before;
+    return { scene, report, before: beforeScore, after: beforeScore, refused: true };
+  }
+  return { scene: working, report, before: beforeScore, after: afterScore };
 }
