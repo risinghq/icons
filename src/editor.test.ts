@@ -883,3 +883,65 @@ test("solve-reveal recovers a dark under-fill and blurred over-fill", async () =
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("solve-corners inserts fitted rounds at sharp joins and refuses sharp refs", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-corners-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const shape = { kind: "path", d: "M 20 20 H 80 V 80 H 20 Z" };
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#222222"],
+      drawing: { kind: "group", children: [{ kind: "paint", shape, paint: "0" }] },
+    };
+    writeFileSync(join(library, "97.json.gz"), gzipSync(JSON.stringify({ "97-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#ffffff"/><path d="M 30 20 H 70 A 10 10 0 0 1 80 30 V 70 A 10 10 0 0 1 70 80 H 30 A 10 10 0 0 1 20 70 V 30 A 10 10 0 0 1 30 20 Z" fill="#222222"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "97.json.gz"),
+      gzipSync(JSON.stringify({ "97-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "97-1", file).exitCode).toBe(0);
+    const solved = run(cwd, env, "solve-corners", "97-1", file, "--node", "n2");
+    expect(solved.exitCode, solved.stderr.toString()).toBe(0);
+    const joined = matched(/(\d+) of (\d+) joins rounded/, solved.stdout.toString());
+    expect(Number(joined[1])).toBe(4);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, solved.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]) * 0.3);
+    const edited = JSON.parse(readFileSync(file, "utf8"));
+    expect(findNode(edited.drawing, "n2")?.shape?.d).toContain("C");
+
+    const sharpRef = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><rect width="100" height="100" fill="#ffffff"/><path d="M 20 20 H 80 V 80 H 20 Z" fill="#222222"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "97.json.gz"),
+      gzipSync(JSON.stringify({ "97-1": "data:image/png;base64," + sharpRef.toString("base64") })),
+    );
+    const file2 = join(cwd, "scene2.json");
+    expect(run(cwd, env, "open", "97-1", file2).exitCode).toBe(0);
+    const before = readFileSync(file2, "utf8");
+    const refused = run(cwd, env, "solve-corners", "97-1", file2, "--node", "n2");
+    expect(refused.exitCode, refused.stderr.toString()).toBe(0);
+    expect(refused.stdout.toString()).toContain("refused");
+    expect(readFileSync(file2, "utf8")).toBe(before);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

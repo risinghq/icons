@@ -22,9 +22,11 @@ import {
   type InkStats,
   type Region,
 } from "./compare";
+import { coordinateSearch } from "./coordinate-search";
 import { fitOutline } from "./fit-outline";
 import { fitPaint } from "./fit-paint";
 import { solvePaint } from "./solve-paint";
+import { solveCorners } from "./solve-corners";
 import { solveReveal } from "./solve-reveal";
 import { traceFlat } from "./flat-trace";
 import { traceInk, traceMask } from "./ink-trace";
@@ -722,40 +724,6 @@ function fitTransform(values: FitValues, uniform: boolean, pivot: [number, numbe
   };
 }
 
-async function coordinateSearch(
-  start: readonly number[],
-  evaluate: (values: readonly number[]) => Promise<number>,
-  initialSteps: readonly number[],
-  minimumSteps: readonly number[],
-  rounds: number,
-) {
-  const steps = [...initialSteps];
-  let best = [...start];
-  const initialScore = await evaluate(best);
-  let bestScore = initialScore;
-
-  for (let round = 0; round < rounds; round++) {
-    for (let parameter = 0; parameter < best.length; parameter++) {
-      if (steps[parameter] < minimumSteps[parameter]) continue;
-      let moved = false;
-      for (const direction of [1, -1]) {
-        for (;;) {
-          const candidate = [...best];
-          candidate[parameter] += direction * steps[parameter];
-          const score = await evaluate(candidate);
-          if (score >= bestScore - 0.000001) break;
-          best = candidate;
-          bestScore = score;
-          moved = true;
-        }
-      }
-      if (!moved) steps[parameter] /= 2;
-    }
-    if (!steps.some((step, parameter) => step >= minimumSteps[parameter])) break;
-  }
-  return { values: best, score: bestScore, initialScore };
-}
-
 function frozenParameters(args: string[]) {
   const raw = option(args, "--freeze");
   const frozen = new Set<FitParameter>();
@@ -1234,6 +1202,38 @@ async function solveRevealDrawing(args: string[]) {
   );
 }
 
+async function solveCornersDrawing(args: string[]) {
+  const [id, file] = args;
+  const nodeId = option(args, "--node");
+  if (!isDrawingId(id) || !file || !nodeId)
+    throw new Error("solve-corners needs a reference drawing id, file and --node");
+  const minTurn = option(args, "--angle");
+  const maxCut = option(args, "--cut");
+  const panel = await referencePanel(id);
+  const fit = await solveCorners(id, await readScene(file), panel, nodeId, {
+    minTurn: minTurn === undefined ? undefined : (Number(minTurn) * Math.PI) / 180,
+    maxCut: maxCut === undefined ? undefined : Number(maxCut),
+  });
+  if (!fit.refused)
+    await mutate(file, (data) => {
+      data.palette = fit.scene.palette;
+      (data as { drawing: Drawing }).drawing = fit.scene.drawing;
+    });
+  for (const join of fit.joins) {
+    const at = `(${join.vertex[0].toFixed(1)},${join.vertex[1].toFixed(1)})`;
+    const turn = `${Math.round((join.turn * 180) / Math.PI)}°`;
+    const detail = join.cuts
+      ? `cuts ${join.cuts[0]}/${join.cuts[1]} · region ${join.before.toFixed(2)} -> ${join.after.toFixed(2)}`
+      : (join.note ?? "kept sharp");
+    console.log(`  ${at} ${turn} · ${detail}`);
+  }
+  console.log(
+    `cornered ${id} · ${nodeId} · ${fit.joins.filter((join) => join.cuts).length} of ${fit.joins.length} joins rounded` +
+      ` · RGB error ${fit.before.rgb.toFixed(2)} -> ${fit.after.rgb.toFixed(2)}` +
+      (fit.refused ? " · refused, kept original" : ""),
+  );
+}
+
 async function traceShapeDrawing(args: string[]) {
   const [id, file, targetId] = args;
   if (!isDrawingId(id) || !file || !targetId)
@@ -1430,6 +1430,7 @@ function usage() {
   bun src/editor.ts fit-paint <id> <file>
   bun src/editor.ts solve-paint <id> <file> [--node n[,n]] [--margin n]
   bun src/editor.ts solve-reveal <id> <file> --node n [--radii r1,r2,...]
+  bun src/editor.ts solve-corners <id> <file> --node n [--angle deg] [--cut units]
   bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units] [--arcs] [--ladder r1,r2,...]
   bun src/editor.ts trace-flat <id> <file> [--within units]
   bun src/editor.ts reorder <file> <node> <index>
@@ -1460,6 +1461,7 @@ try {
   else if (command === "fit-paint") await fitPaintDrawing(args);
   else if (command === "solve-paint") await solvePaintDrawing(args);
   else if (command === "solve-reveal") await solveRevealDrawing(args);
+  else if (command === "solve-corners") await solveCornersDrawing(args);
   else if (command === "trace-shape") await traceShapeDrawing(args);
   else if (command === "trace-flat") await traceFlatDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);
