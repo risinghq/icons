@@ -831,3 +831,55 @@ test("trace-shape can trace bright ink independently of its hue", async () => {
     rmSync(cwd, { recursive: true, force: true });
   }
 });
+
+test("solve-reveal recovers a dark under-fill and blurred over-fill", async () => {
+  const cwd = mkdtempSync(join(tmpdir(), "icon-editor-reveal-"));
+  try {
+    const library = join(cwd, "library");
+    const proofs = join(cwd, "proofs");
+    mkdirSync(library);
+    mkdirSync(proofs);
+    const shape = { kind: "ellipse", cx: 50, cy: 55, rx: 30, ry: 24 };
+    const master = {
+      model: "scene",
+      tile: false,
+      palette: ["#22ccff"],
+      drawing: { kind: "group", children: [{ kind: "paint", shape, paint: "0" }] },
+    };
+    writeFileSync(join(library, "96.json.gz"), gzipSync(JSON.stringify({ "96-1": master })));
+    const reference = await sharp(
+      Buffer.from(
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="192" height="192"><defs><clipPath id="c"><ellipse cx="50" cy="55" rx="30" ry="24"/></clipPath><filter id="b"><feGaussianBlur stdDeviation="6"/></filter></defs><rect width="100" height="100" fill="#dd0000"/><ellipse cx="50" cy="55" rx="30" ry="24" fill="#1a5500"/><ellipse cx="50" cy="55" rx="30" ry="24" fill="#b5f458" filter="url(#b)" clip-path="url(#c)"/></svg>',
+      ),
+    )
+      .png()
+      .toBuffer();
+    writeFileSync(
+      join(proofs, "96.json.gz"),
+      gzipSync(JSON.stringify({ "96-1": "data:image/png;base64," + reference.toString("base64") })),
+    );
+
+    const env = { ICONS_LIBRARY: library, ICONS_PROOFS: proofs };
+    const file = join(cwd, "scene.json");
+    expect(run(cwd, env, "open", "96-1", file).exitCode).toBe(0);
+    const solved = run(cwd, env, "solve-reveal", "96-1", file, "--node", "n2");
+    expect(solved.exitCode, solved.stderr.toString()).toBe(0);
+    const radius = matched(/radius ([\d.]+)/, solved.stdout.toString());
+    expect(Number(radius[1])).toBeGreaterThan(4);
+    const metric = matched(/RGB error ([\d.]+) -> ([\d.]+)/, solved.stdout.toString());
+    expect(Number(metric[2])).toBeLessThan(Number(metric[1]) * 0.5);
+
+    const edited = JSON.parse(readFileSync(file, "utf8"));
+    const under = edited.palette[Number(findNode(edited.drawing, "n2")?.paint)];
+    const inner = findNode(edited.drawing, "n2-inner");
+    if (!inner) throw new Error("missing the reveal's over-fill node");
+    const over = edited.palette[Number(inner.paint)];
+    const channel = (ink: string, at: number) => parseInt(ink.slice(at, at + 2), 16);
+    expect(Math.abs(channel(under, 1) - 0x1a)).toBeLessThan(32);
+    expect(Math.abs(channel(under, 5) - 0x00)).toBeLessThan(24);
+    expect(Math.abs(channel(over, 1) - 0xb5)).toBeLessThan(32);
+    expect(Math.abs(channel(over, 5) - 0x58)).toBeLessThan(32);
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+});

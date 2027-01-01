@@ -25,6 +25,7 @@ import {
 import { fitOutline } from "./fit-outline";
 import { fitPaint } from "./fit-paint";
 import { solvePaint } from "./solve-paint";
+import { solveReveal } from "./solve-reveal";
 import { traceFlat } from "./flat-trace";
 import { traceInk, traceMask } from "./ink-trace";
 import { outlinePicture } from "./outline";
@@ -1209,6 +1210,30 @@ async function solvePaintDrawing(args: string[]) {
   );
 }
 
+async function solveRevealDrawing(args: string[]) {
+  const [id, file] = args;
+  const nodeId = option(args, "--node");
+  if (!isDrawingId(id) || !file || !nodeId)
+    throw new Error("solve-reveal needs a reference drawing id, file and --node");
+  const radii = option(args, "--radii")?.split(",").map(Number);
+  const panel = await referencePanel(id);
+  const fit = await solveReveal(id, await readScene(file), panel, nodeId, radii);
+  if (!fit.refused)
+    await mutate(file, (data) => {
+      data.palette = fit.scene.palette;
+      (data as { drawing: Drawing }).drawing = fit.scene.drawing;
+    });
+  const flat = (color: number | null) => (color === null ? "unmeasured" : color.toFixed(2));
+  console.log(
+    `revealed ${id} · ${nodeId} · field rmse ${fit.baseline.toFixed(1)} -> ${fit.rmse.toFixed(1)}` +
+      (fit.radius !== null
+        ? ` · radius ${fit.radius} · under ${fit.under} · over ${fit.over ?? "kept"}`
+        : "") +
+      ` · flat colour ${flat(fit.before.color)} -> ${flat(fit.after.color)} · RGB error ${fit.before.rgb.toFixed(2)} -> ${fit.after.rgb.toFixed(2)}` +
+      (fit.refused ? " · refused, kept original" : ""),
+  );
+}
+
 async function traceShapeDrawing(args: string[]) {
   const [id, file, targetId] = args;
   if (!isDrawingId(id) || !file || !targetId)
@@ -1404,6 +1429,7 @@ function usage() {
   bun src/editor.ts fit-outline <id> <file> [--tries n]
   bun src/editor.ts fit-paint <id> <file>
   bun src/editor.ts solve-paint <id> <file> [--node n[,n]] [--margin n]
+  bun src/editor.ts solve-reveal <id> <file> --node n [--radii r1,r2,...]
   bun src/editor.ts trace-shape <id> <file> <node> [--component rank] [--fill-holes] [--include-edges] [--ink #rrggbb[,#rrggbb]] [--tolerance n] [--within units] [--arcs] [--ladder r1,r2,...]
   bun src/editor.ts trace-flat <id> <file> [--within units]
   bun src/editor.ts reorder <file> <node> <index>
@@ -1433,6 +1459,7 @@ try {
   else if (command === "fit-outline") await fitOutlineDrawing(args);
   else if (command === "fit-paint") await fitPaintDrawing(args);
   else if (command === "solve-paint") await solvePaintDrawing(args);
+  else if (command === "solve-reveal") await solveRevealDrawing(args);
   else if (command === "trace-shape") await traceShapeDrawing(args);
   else if (command === "trace-flat") await traceFlatDrawing(args);
   else if (command === "reorder") await reorderDrawing(args);
