@@ -158,6 +158,7 @@ function greedyRamp(samples: Samples, t: Float32Array, cap = mostStops) {
         const error = predicted - samples.rgb[pixel * 3 + channel];
         squared += error * error;
       }
+
       const bucket = Math.min(residualBuckets - 1, Math.floor(at * residualBuckets));
       buckets[bucket].error += samples.w[pixel] * squared;
       buckets[bucket].weight += samples.w[pixel];
@@ -240,6 +241,7 @@ function linearCandidate(samples: Samples): Candidate {
     aUU += w * du * du;
     aUV += w * du * dv;
     aVV += w * dv * dv;
+
     for (let channel = 0; channel < 3; channel++) {
       const dc = samples.rgb[pixel * 3 + channel] - meanC[channel];
       cross[channel][0] += w * du * dc;
@@ -363,6 +365,7 @@ function cornersCandidate(samples: Samples): Candidate {
     const v = samples.v[pixel];
     out.set([(1 - u) * (1 - v), u * (1 - v), (1 - u) * v, u * v]);
   });
+
   let squared = 0;
   let total = 0;
   for (let pixel = 0; pixel < samples.count; pixel++) {
@@ -376,6 +379,7 @@ function cornersCandidate(samples: Samples): Candidate {
       const error = predicted - samples.rgb[pixel * 3 + channel];
       squared += samples.w[pixel] * error * error;
     }
+
     total += samples.w[pixel];
   }
   return {
@@ -762,6 +766,7 @@ export async function solvePaint(
     // of unsolved nodes move to the target side. A shadow layer is black:
     // it only shrinks the pass.
     for (let channel = 0; channel < 3; channel++) target[channel] = original[pixel * 3 + channel];
+
     for (let at = nodes.length - 1; at >= 0; at--) {
       const spec = specs[at];
       const node = nodes[at];
@@ -779,6 +784,7 @@ export async function solvePaint(
       pass *= 1 - shadowAlpha[at][pixel];
     }
     for (let channel = 0; channel < 3; channel++) target[channel] -= pass * bg[channel];
+
     for (const [j, wj] of row) for (const [l, wl] of row) matrix[j * unknowns + l] += wj * wl;
     for (let channel = 0; channel < 3; channel++)
       for (const [j, wj] of row) totals[channel][j] += wj * target[channel];
@@ -810,6 +816,7 @@ export async function solvePaint(
       totals[channel][j],
     ]);
     for (let j = 0; j < unknowns; j++) a[j][j] += priorWeight;
+
     for (let column = 0; column < unknowns; column++) {
       let pivot = column;
       for (let r = column + 1; r < unknowns; r++)
@@ -821,6 +828,7 @@ export async function solvePaint(
         for (let cell = column; cell <= unknowns; cell++) a[r][cell] -= factor * a[column][cell];
       }
     }
+
     for (let r = unknowns - 1; r >= 0; r--) {
       let sum = a[r][unknowns];
       for (let column = r + 1; column < unknowns; column++)
